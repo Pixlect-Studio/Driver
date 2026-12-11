@@ -379,7 +379,7 @@
       'car2.glb': { key: 'car2', targetLen: 4.5, rotY: 0 },
       'army_truck.glb': { key: 'army_truck', targetLen: 7.4, rotY: 0 },
       'police_car.glb': { key: 'police_car', targetLen: 4.8, rotY: 0 },
-      'airplane1.glb': { key: 'airplane1', targetLen: 34, rotY: 0 },
+      'airplane1.glb': { key: 'airplane1', targetLen: 34, rotY: -Math.PI / 2 },
       'tree.glb': { key: 'tree', targetHeight: 9.5, rotY: 0 }
     };
 
@@ -664,6 +664,10 @@
     // Populated by the terrain section below (declared early: getGroundHeight runs at spawn time)
     const LANDMASSES = [];
     const BRIDGES = [];
+    const SOLIDS = [];
+    function registerSolid(x, z, hw, hd, baseY, topY) {
+      SOLIDS.push({ x, z, hw, hd, baseY, topY });
+    }
     const garages = [
       { name: 'Downtown Pay & Spray', x: -75, z: 75 },
       { name: 'Airport Hangar Garage', x: 350, z: -210 },
@@ -822,24 +826,53 @@
 
     // Biome tops (thin colored slabs over the raw ground)
     const biomeGeometries = [];
-    function addBiome(x, z, w, d, color) {
+    function createSandTex() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#d9b36c'; ctx.fillRect(0, 0, 256, 256);
+      for (let y = 0; y < 256; y += 11) {                       // dune ripple lines
+        ctx.fillStyle = 'rgba(146,102,48,0.2)';
+        for (let x = 0; x < 256; x += 4) {
+          const wob = Math.sin((x + y * 2.7) * 0.05) * 3;
+          ctx.fillRect(x, y + wob, 2.5, 4.5);
+        }
+      }
+      for (let i = 0; i < 900; i++) {                           // grain
+        ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,236,190,0.28)' : 'rgba(125,90,45,0.22)';
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 1.7, 1.7);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(9, 9);
+      return tex;
+    }
+    const sandTex = createSandTex();
+    function addBiome(x, z, w, d, color, tex = null) {
       const geo = new THREE.PlaneGeometry(w, d);
       geo.rotateX(-Math.PI / 2);
-      geo.translate(x, 0.04, z);
-      biomeGeometries.push({ geo, color });
+      geo.translate(x, 0.06, z);
+      biomeGeometries.push({ geo, color, tex });
     }
-    addBiome(380, 345, 380, 450, 0xd9b36c);   // Sunset Dunes desert quarter
-    addBiome(0, 518, 700, 92, 0xe3c98f);      // Palm Bay beach strip
+    addBiome(380, 345, 380, 450, 0xd9b36c, sandTex);   // Sunset Dunes desert quarter
+    addBiome(0, 518, 700, 92, 0xe3c98f, sandTex);      // Palm Bay beach strip
     addBiome(250, 900, 400, 280, 0x8f9fab);   // research atoll concrete
-    addBiome(830, 420, 240, 200, 0xd9b36c);   // dune isle
-    addBiome(-450, 850, 220, 180, 0xe3c98f);  // coral cay sand
+    addBiome(830, 420, 240, 200, 0xd9b36c, sandTex);   // dune isle
+    addBiome(-450, 850, 220, 180, 0xe3c98f, sandTex);  // coral cay sand
     addBiome(-900, 100, 260, 200, 0x5e7d46);  // fishing village grass
     addBiome(-450, -850, 280, 240, 0x47694d); // north pines
-    addBiome(-500, -800, 80, 70, 0xd9b36c);
-    addBiome(-1150, -650, 90, 80, 0xd9b36c);
-    addBiome(-1000, -950, 100, 80, 0xd9b36c);
-    addBiome(700, -300, 90, 70, 0xe3c98f);
-    addBiome(1150, 400, 80, 80, 0xd9b36c);
+    addBiome(-500, -800, 80, 70, 0xd9b36c, sandTex);
+    addBiome(-1150, -650, 90, 80, 0xd9b36c, sandTex);
+    addBiome(-1000, -950, 100, 80, 0xd9b36c, sandTex);
+    addBiome(700, -300, 90, 70, 0xe3c98f, sandTex);
+    addBiome(1150, 400, 80, 80, 0xd9b36c, sandTex);
+    biomeGeometries.forEach((b) => {
+      const mat = new THREE.MeshLambertMaterial({ color: b.color, polygonOffset: true, polygonOffsetFactor: -2 });
+      if (b.tex) mat.map = b.tex;
+      const m = new THREE.Mesh(b.geo, mat);
+      m.receiveShadow = true;
+      worldGroup.add(m);
+    });
     
     const mergedGroundGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(groundGeometries);
     const groundMesh = new THREE.Mesh(mergedGroundGeo, new THREE.MeshLambertMaterial({ color: 0x232d3b }));
@@ -994,6 +1027,7 @@
       terminal.position.set(370, 7, -530);
       terminal.castShadow = true;
       airportGroup.add(terminal);
+      registerSolid(370, -530, 100, 12, 0, 14);
       const glass = new THREE.Mesh(new THREE.BoxGeometry(196, 6, 1), new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35 }));
       glass.position.set(370, 8, -517.4);
       airportGroup.add(glass);
@@ -1007,6 +1041,7 @@
         hb.position.set(hx, 6.5, hz);
         hb.castShadow = true;
         airportGroup.add(hb);
+        registerSolid(hx, hz, 15, 12, 0, 13);
         const roof = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 30, 14), new THREE.MeshLambertMaterial({ color: 0x475569 }));
         roof.rotation.z = Math.PI / 2;
         roof.position.set(hx, 13, hz);
@@ -1018,6 +1053,7 @@
       atcBase.position.set(240, 18, -200);
       atcBase.castShadow = true;
       airportGroup.add(atcBase);
+      registerSolid(240, -200, 7, 7, 0, 36);
 
       const atcPod = new THREE.Mesh(new THREE.CylinderGeometry(9, 6, 7, 12), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
       atcPod.position.set(240, 38, -200);
@@ -1029,6 +1065,7 @@
         tank.position.set(fx, 4.5, fz);
         tank.castShadow = true;
         airportGroup.add(tank);
+        registerSolid(fx, fz, 5, 5, 0, 9);
       });
       const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 9, 6), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
       sockPole.position.set(480, 4.5, -180);
@@ -1045,21 +1082,30 @@
     // =========================================================================
     // LANDMARK BUILDERS (research center, desert, beach, port, villages)
     // =========================================================================
-    function addBox(parent, w, h, d, x, y, z, color, ry = 0) {
+    function addBox(parent, w, h, d, x, y, z, color, ry = 0, solid = true) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
       m.position.set(x, y, z);
       m.rotation.y = ry;
       m.castShadow = true;
       m.receiveShadow = true;
       parent.add(m);
+      if (solid) {
+        // world-space AABB approx (expands slightly for rotated boxes)
+        const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry));
+        registerSolid(x, z, (w / 2) * c + (d / 2) * s, (w / 2) * s + (d / 2) * c, y - h / 2, y + h / 2);
+      }
       return m;
     }
-    function addCyl(parent, rt, rb, h, x, y, z, color, seg = 10) {
+    function addCyl(parent, rt, rb, h, x, y, z, color, seg = 10, solid = true) {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), new THREE.MeshLambertMaterial({ color }));
       m.position.set(x, y, z);
       m.castShadow = true;
       m.receiveShadow = true;
       parent.add(m);
+      if (solid) {
+        const r = Math.max(rt, rb);
+        registerSolid(x, z, r, r, y - h / 2, y + h / 2);
+      }
       return m;
     }
     function addPalm(parent, x, z, s = 1) {
@@ -1174,19 +1220,19 @@
         wr.position.set(wx, 10, wz);
         L.add(wr);
       });
-      // Cargo ship (static, moored at wharf)
+      // Cargo ship (static, moored at wharf) — one combined hull collider
       const ship = new THREE.Group();
-      const hull = addBox(ship, 28, 7, 92, 0, 0, 0, 0x0f172a);
-      hull.position.y = 0.5;
-      addBox(ship, 24, 2, 80, 0, 4.4, 0, 0x64748b);              // deck
-      addBox(ship, 12, 10, 14, 0, 10, -32, 0xf1f5f9);            // bridge tower
-      addBox(ship, 14, 2, 16, 0, 16, -32, 0x0ea5e9);             // bridge glass
-      addCyl(ship, 1.6, 2, 8, 0, 14, -22, 0xfacc15, 6);          // funnel
+      addBox(ship, 28, 7, 92, 0, 0.5, 0, 0x0f172a, 0, false);
+      addBox(ship, 24, 2, 80, 0, 4.4, 0, 0x64748b, 0, false);     // deck
+      addBox(ship, 12, 10, 14, 0, 10, -32, 0xf1f5f9, 0, false);   // bridge tower
+      addBox(ship, 14, 2, 16, 0, 16, -32, 0x0ea5e9, 0, false);    // bridge glass
+      addCyl(ship, 1.6, 2, 8, 0, 14, -22, 0xfacc15, 6, false);    // funnel
       for (let sc = 0; sc < 12; sc++) {
-        addBox(ship, 20, 2.6, 5, 0, 6.2 + Math.floor(sc / 4) * 2.7, 14 + (sc % 4) * 6, contColors[(sc + 2) % contColors.length]);
+        addBox(ship, 20, 2.6, 5, 0, 6.2 + Math.floor(sc / 4) * 2.7, 14 + (sc % 4) * 6, contColors[(sc + 2) % contColors.length], 0, false);
       }
       ship.position.set(-625, -1.6, -10);
       L.add(ship);
+      registerSolid(-625, -10, 15, 47, -1.6, 6);
 
       // --- PELICAN POINT FISHING VILLAGE (-900, 100) ---
       [[-950, 40], [-920, 80], [-960, 130], [-880, 30, ], [-845, 170]].forEach(([hx2, hz2], i) => {
@@ -1345,10 +1391,28 @@
       return -2.2;
     }
 
-    function buildingAt(x, z, pad = 2.4) {
+    function buildingAt(x, z, pad = 2.4, alt = null) {
+      if (alt === null) {
+        // Ground vehicle: anything solid at driving height
+        for (let i = 0; i < placedBuildings.length; i++) {
+          const b = placedBuildings[i];
+          if (Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad) return true;
+        }
+        for (let i = 0; i < SOLIDS.length; i++) {
+          const s = SOLIDS[i];
+          if (s.baseY > 2.2 || s.topY < 0.5) continue;      // overhead slabs / flat paint: drive under/over
+          if (Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad) return true;
+        }
+        return false;
+      }
+      // Aircraft: altitude-band overlap test
       for (let i = 0; i < placedBuildings.length; i++) {
         const b = placedBuildings[i];
-        if (Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad) return true;
+        if (b.h > alt + 0.3 && Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad) return true;
+      }
+      for (let i = 0; i < SOLIDS.length; i++) {
+        const s = SOLIDS[i];
+        if (s.baseY < alt + 2.5 && s.topY > alt + 0.3 && Math.abs(x - s.x) < s.hw + pad && Math.abs(z - s.z) < s.hd + pad) return true;
       }
       return false;
     }
@@ -1435,8 +1499,11 @@
 
           const offsets = [[-22, -22], [22, 22]];
           for (let o = 0; o < offsets.length; o++) {
-            const x = bx + offsets[o][0];
-            const z = bz + offsets[o][1];
+            // Organic plot placement: varied street setbacks + jitter, never dead-centre
+            const setback = 12 + rand() * 14;
+            const jx = (rand() - 0.5) * 14, jz = (rand() - 0.5) * 14;
+            const x = bx + Math.sign(offsets[o][0]) * setback + jx;
+            const z = bz + Math.sign(offsets[o][1]) * setback + jz;
             const distCenter = Math.hypot(x, z);
             const variant = Math.floor(rand() * 4);
             const w = 18 + rand() * 10;
@@ -1530,7 +1597,7 @@
     spawnVehicleEntity('car2', -150, 515, 0.3, 'parked');               // Palm Bay Beach
     spawnVehicleEntity('car2', 240, 930, -Math.PI / 3, 'parked');       // Helios Research
     spawnVehicleEntity('car2', 980, 120, Math.PI, 'parked');            // Paradise Resort
-    spawnVehicleEntity('car2', 60, -60, 0, 'traffic');                  // Downtown
+    spawnVehicleEntity('car2', 60, -40, 0, 'traffic');                  // Downtown
     spawnVehicleEntity('car1', 830, 420, 0, 'traffic');                 // Dune Point
     spawnVehicleEntity('car1', -860, 100, Math.PI / 2, 'traffic');      // Pelican Point
     spawnVehicleEntity('car1', 900, 40, Math.PI / 2, 'traffic');        // Paradise
@@ -1541,7 +1608,7 @@
     spawnVehicleEntity('car1', 0, 520, Math.PI / 2, 'traffic');         // Beach boulevard
     spawnVehicleEntity('army_truck', -480, 40, Math.PI / 2, 'parked');  // Harbor Port
     spawnVehicleEntity('army_truck', 410, -220, 0, 'parked');           // Airport cargo
-    spawnVehicleEntity('police_car', 200, 960, Math.PI / 2, 'parked');  // Research security
+    spawnVehicleEntity('police_car', 215, 975, Math.PI / 2, 'parked');  // Research security
     spawnVehicleEntity('police_car', -455, 40, 0, 'parked');            // Harbor patrol
 
     // =========================================================================
@@ -2289,14 +2356,10 @@
           g.vy = Math.sin(g.pitch) * g.speed * 0.85 + (lift - 1) * 38;
           g.y += g.vy * dt;
 
-          // Mid-air collision: anything from tower blocks down to rooftops
+          // Mid-air collision: any building or solid mesh in the flight path
           const nx = g.x + Math.sin(g.rotY) * g.speed * dt;
           const nz = g.z + Math.cos(g.rotY) * g.speed * dt;
-          let crash = false;
-          for (let i = 0; i < placedBuildings.length; i++) {
-            const b = placedBuildings[i];
-            if (Math.abs(nx - b.x) < b.hw + 2.5 && Math.abs(nz - b.z) < b.hd + 2.5 && g.y < b.h + 2) { crash = true; break; }
-          }
+          const crash = buildingAt(nx, nz, 2.5, g.y);
           g.x = nx; g.z = nz;
 
           if (crash) {
@@ -2329,6 +2392,7 @@
         g.vz = Math.cos(g.rotY) * g.speed;
       } else {
         // ===================== GROUND VEHICLES =====================
+        if (g.susp === undefined) { g.susp = 0; g.suspVel = 0; g.latX = 0; g.latZ = 0; g.visPitch = 0; g.visRoll = 0; g.wtPitch = 0; g.climbRate = 0; }
         if (throttle) {
           g.speed += spec.accel * dt;
         } else if (reverse) {
@@ -2362,21 +2426,31 @@
           }
         }
 
-        g.vx = Math.sin(g.rotY) * g.speed;
-        g.vz = Math.cos(g.rotY) * g.speed;
+        // --- Grip / drift model: lateral velocity with tyre grip ---
+        const fx = Math.sin(g.rotY), fz = Math.cos(g.rotY);
+        const speedFactor2 = Math.min(1, Math.abs(g.speed) / (spec.maxSpeed * 0.5));
+        const rightX = fz, rightZ = -fx;
+        const latAccel = steerInput * spec.turnRate * speedFactor2 * Math.abs(g.speed) * 0.32;
+        g.latX += rightX * latAccel * dt;
+        g.latZ += rightZ * latAccel * dt;
+        const grip = handbrake ? 0.45 : 0.0001;                            // handbrake = slide
+        g.latX *= Math.pow(grip, dt);
+        g.latZ *= Math.pow(grip, dt);
+
+        g.vx = Math.sin(g.rotY) * g.speed + g.latX;
+        g.vz = Math.cos(g.rotY) * g.speed + g.latZ;
         const nextX = g.x + g.vx * dt;
         const nextZ = g.z + g.vz * dt;
 
         if (!g.tipped) {
-          // --- Advanced collision: front-corner probes ---
-          const fx = Math.sin(g.rotY), fz = Math.cos(g.rotY);
-          const rx = Math.cos(g.rotY), rz = -Math.sin(g.rotY);
+          // --- Advanced collision: front-corner probes (buildings + every solid mesh) ---
           const front = spec.l * 0.45, side = spec.w * 0.42;
-          const hitL = buildingAt(nextX + fx * front - rx * side, nextZ + fz * front - rz * side, 0.7);
-          const hitR = buildingAt(nextX + fx * front + rx * side, nextZ + fz * front + rz * side, 0.7);
+          const hitL = buildingAt(nextX + fx * front - rightX * side, nextZ + fz * front - rightZ * side, 0.7);
+          const hitR = buildingAt(nextX + fx * front + rightX * side, nextZ + fz * front + rightZ * side, 0.7);
 
           if (hitL && hitR) {
             g.speed *= -0.2; // head-on: bounce straight back
+            g.suspVel -= Math.min(3, Math.abs(g.speed) * 0.05);
           } else if (hitL || hitR) {
             // Glancing hit: torque the nose away + roll kick (can tip you)
             const kick = Math.min(2.2, Math.abs(g.speed) / 22);
@@ -2392,26 +2466,59 @@
               if (Math.abs(nextX - b.x) < b.hw + 1.2 && Math.abs(g.z - b.z) < b.hd + 1.2) blockedX = true;
               if (Math.abs(g.x - b.x) < b.hw + 1.2 && Math.abs(nextZ - b.z) < b.hd + 1.2) blockedZ = true;
             }
-            if (!blockedX) g.x = nextX; else g.speed *= -0.2;
-            if (!blockedZ) g.z = nextZ; else g.speed *= -0.2;
+            if (!buildingAt(nextX, g.z, 1.2) && !blockedX) g.x = nextX; else if (blockedX || buildingAt(nextX, g.z, 1.2)) g.speed *= -0.2;
+            if (!buildingAt(g.x, nextZ, 1.2) && !blockedZ) g.z = nextZ; else if (blockedZ || buildingAt(g.x, nextZ, 1.2)) g.speed *= -0.2;
+          }
+        } else {
+          // tipped: gentle slide
+          g.x += g.vx * dt * 0.25;
+          g.z += g.vz * dt * 0.25;
+        }
+
+        // Ground & suspension: follow slopes, launch only off ramp lips
+        const groundY = getGroundHeight(g.x, g.z);
+        if (g.y <= groundY + 0.15 && g.vy <= 0) {
+          const rise = groundY - g.y;
+          const climbRate = rise / Math.max(dt, 0.008);
+          if (rise > 0.5) g.suspVel -= Math.min(3.5, rise * 0.55);          // slammed into a step
+          if (rise > 0.32 && climbRate / Math.max(1, Math.abs(g.speed)) > 0.35) {
+            g.vy = Math.min(14, climbRate * 0.5);                           // abrupt step: pop over it
+          } else {
+            g.vy = 0;
+          }
+          g.climbRate = rise > 0.01 ? Math.min(14, climbRate) : 0;          // remember climb momentum
+          g.y = groundY;
+        } else {
+          if (g.climbRate > 4 && g.vy <= 0 && g.y - groundY < 1.4) {
+            g.vy = Math.min(15, g.climbRate * 0.75);                        // ramp lip: carry climb into a jump
+            g.climbRate = 0;
+          }
+          g.vy -= 35 * dt;
+          g.y += g.vy * dt;
+          if (g.y < groundY) {
+            const drop = -(g.vy);
+            if (drop > 12) g.rollVel += (Math.random() < 0.5 ? -1 : 1) * Math.min(0.16, drop * 0.006);
+            if (drop > 3) g.suspVel -= Math.min(3.2, drop * 0.2);           // suspension compresses on landing
+            g.y = groundY; g.vy = 0;
           }
         }
 
-        // Ground & Jump Logic (hard flat landings can kick the roll)
-        const groundY = getGroundHeight(g.x, g.z);
-        if (g.y <= groundY + 0.15 && g.vy <= 0) {
-          const slopeBoost = (groundY - g.y) / Math.max(dt, 0.008);
-          const drop = -g.vy;
-          if (g.y < groundY - 0.5 || drop > 12) {
-            g.rollVel += (Math.random() < 0.5 ? -1 : 1) * Math.min(0.16, drop * 0.007);
-          }
-          g.y = groundY;
-          g.vy = slopeBoost > 4 ? Math.min(20, slopeBoost * 1.2) : 0;
-        } else {
-          g.vy -= 35 * dt;
-          g.y += g.vy * dt;
-          if (g.y < groundY) { g.y = groundY; g.vy = 0; }
-        }
+        // Suspension spring + weight transfer + terrain-following stance
+        g.suspVel += (-90 * g.susp - 10 * g.suspVel) * dt;
+        g.susp += g.suspVel * dt;
+        const wtTarget = throttle ? -0.02 : (reverse ? 0.028 : 0);
+        g.wtPitch += (wtTarget - g.wtPitch) * Math.min(1, 7 * dt);
+        const tp = spec.l * 0.36;
+        const hF = getGroundHeight(g.x + fx * tp, g.z + fz * tp);
+        const hB = getGroundHeight(g.x - fx * tp, g.z - fz * tp);
+        const hL = getGroundHeight(g.x - rightX * tp, g.z - rightZ * tp);
+        const hR2 = getGroundHeight(g.x + rightX * tp, g.z + rightZ * tp);
+        const onGroundNow = g.y <= groundY + 0.3;
+        const terrPitch = onGroundNow ? Math.atan2(hF - hB, tp * 2) : 0;
+        const terrRoll = onGroundNow ? Math.atan2(hR2 - hL, tp * 2) : 0;
+        const leanRoll = onGroundNow ? -steerInput * speedFactor2 * 0.045 : 0;
+        g.visPitch += ((terrPitch + g.wtPitch) - g.visPitch) * Math.min(1, 10 * dt);
+        g.visRoll += ((terrRoll + leanRoll) - g.visRoll) * Math.min(1, 10 * dt);
       }
 
       // Water: heavy drag, then marine-unit recovery (flying aircraft stay dry)
@@ -2428,12 +2535,12 @@
         }
       } else drownTimer = 0;
 
-      // Apply transform: yaw + pitch + roll
+      // Apply transform: yaw + pitch + roll + suspension
       g.mesh.rotation.order = 'YXZ';
-      g.mesh.position.set(g.x, g.y, g.z);
+      g.mesh.position.set(g.x, g.y + (g.susp || 0), g.z);
       g.mesh.rotation.y = g.rotY;
-      g.mesh.rotation.x = -g.pitch;
-      g.mesh.rotation.z = g.roll;
+      g.mesh.rotation.x = -g.pitch - (g.visPitch || 0);
+      g.mesh.rotation.z = g.roll + (g.visRoll || 0);
 
       // Wanted / Checkpoint triggers
       const kmh = Math.abs(playerVehicle.speed) * 3.1;
