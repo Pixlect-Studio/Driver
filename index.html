@@ -523,11 +523,9 @@
     const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2600);
     camera.position.set(0, 85, 190);
 
-    // WebGL Optimizations: Cap pixel ratio, disable antialias if performance is key
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false });
     renderer.setSize(window.innerWidth, window.innerHeight);
     
-    // WEBCAP: Capping the pixel ratio to 1.5 prevents 4K screens from melting the GPU
     let renderScale = 1.0;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
     
@@ -632,16 +630,15 @@
       return tex;
     }
 
-    // Lambert is MUCH faster than StandardMaterial for WebGL
     const roadMat = new THREE.MeshLambertMaterial({ map: createRoadTex() });
 
     // =========================================================================
-    // 3B. VEHICLE SPECS
+    // 3B. VEHICLE SPECS (ARCADE SPEED)
     // =========================================================================
     const VEHICLE_SPECS = {
-      car1: { key: 'car1', label: 'STREET COUPE (car1.glb)', maxSpeed: 64, accel: 46, turnRate: 2.35, color: 0x38bdf8, w: 2.2, h: 1.35, l: 4.6 },
-      army_truck: { key: 'army_truck', label: 'MILITARY TRUCK (army_truck.glb)', maxSpeed: 48, accel: 34, turnRate: 1.65, color: 0x4d7c0f, w: 2.8, h: 2.5, l: 7.4 },
-      police_car: { key: 'police_car', label: 'LSPD INTERCEPTOR (police_car.glb)', maxSpeed: 70, accel: 52, turnRate: 2.5, color: 0xf8fafc, w: 2.25, h: 1.45, l: 4.8 }
+      car1: { key: 'car1', label: 'STREET COUPE (car1.glb)', maxSpeed: 110, accel: 140, turnRate: 3.2, color: 0x38bdf8, w: 2.2, h: 1.35, l: 4.6 },
+      army_truck: { key: 'army_truck', label: 'MILITARY TRUCK (army_truck.glb)', maxSpeed: 85, accel: 100, turnRate: 2.2, color: 0x4d7c0f, w: 2.8, h: 2.5, l: 7.4 },
+      police_car: { key: 'police_car', label: 'LSPD INTERCEPTOR (police_car.glb)', maxSpeed: 125, accel: 160, turnRate: 3.5, color: 0xf8fafc, w: 2.25, h: 1.45, l: 4.8 }
     };
 
     const allVehicles = [];
@@ -756,7 +753,6 @@
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
-    // Ocean
     const oceanGeo = new THREE.PlaneGeometry(3600, 3600);
     oceanGeo.rotateX(-Math.PI / 2);
     const oceanMat = new THREE.MeshLambertMaterial({ color: 0x0369a1 });
@@ -764,7 +760,6 @@
     oceanMesh.position.y = -2.2;
     worldGroup.add(oceanMesh);
 
-    // Merge ALL ground into one geometry
     const groundGeometries = [];
     function addLandmass(x, z, w, d) {
       const geo = new THREE.BoxGeometry(w, 4, d);
@@ -781,7 +776,6 @@
     groundMesh.receiveShadow = true;
     worldGroup.add(groundMesh);
 
-    // Roads
     const roadGeometries = [];
     const gridLines = [-400, -280, -160, -40, 40, 160, 280, 400];
     gridLines.forEach((pos) => {
@@ -801,7 +795,6 @@
     mergedRoadMesh.receiveShadow = true;
     worldGroup.add(mergedRoadMesh);
 
-    // Intersections Overlay
     const intersectionGeometries = [];
     gridLines.forEach((x) => {
       gridLines.forEach((z) => {
@@ -815,7 +808,6 @@
     intersectionMesh.receiveShadow = true;
     worldGroup.add(intersectionMesh);
 
-    // Causeways
     const causewayGeometries = [];
     function addCauseway(x1, z1, x2, z2, width = 18) {
       const dx = x2 - x1, dz = z2 - z1;
@@ -846,7 +838,6 @@
     causewayMesh.receiveShadow = true;
     worldGroup.add(causewayMesh);
 
-    // Airport
     function buildAirport() {
       const airportGroup = new THREE.Group();
       const apron = new THREE.Mesh(new THREE.BoxGeometry(310, 0.2, 320), new THREE.MeshLambertMaterial({ color: 0x334155 }));
@@ -881,7 +872,6 @@
     }
     buildAirport();
 
-    // Landmarks
     const volcanoCone = new THREE.Mesh(new THREE.ConeGeometry(130, 85, 18, 1, true), new THREE.MeshLambertMaterial({ color: 0x3f2e3e, side: THREE.DoubleSide }));
     volcanoCone.position.set(-860, 42, -760);
     worldGroup.add(volcanoCone);
@@ -1007,7 +997,6 @@
       let seed = 1337;
       const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-      // Spawn Buildings
       const blockCoords = [-400, -280, -160, -40, 40, 160, 280, 400];
       for (let ix = 0; ix < blockCoords.length; ix++) {
         for (let iz = 0; iz < blockCoords.length; iz++) {
@@ -1034,7 +1023,6 @@
             dummy.scale.set(w / 18, h / 28, d / 18);
             dummy.updateMatrix();
 
-            // For each part of the building, push a cloned transformed geometry
             const parts = createProceduralBuildingParts(variant);
             parts.forEach((part, idx) => {
               const geoClone = part.geometry.clone();
@@ -1048,7 +1036,6 @@
         }
       }
 
-      // Merge buildings
       buildingGeos.forEach((geos, i) => {
         if (geos.length === 0) return;
         const mergedGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(geos);
@@ -1060,7 +1047,6 @@
         archGroup.add(mesh);
       });
 
-      // Spawn Trees
       for (let i = 0; i < 60; i++) {
         let tx, tz;
         if (i < 40) {
@@ -1746,10 +1732,8 @@
     bindTouchBtn('touch-nitro', 'nitro');
 
     // =========================================================================
-    // 11. PHYSICS, AI & COLLISION STEP
+    // 11. FAST ARCADE PHYSICS
     // =========================================================================
-    const _fwd = new THREE.Vector3();
-
     function stepVehiclePhysics(dt) {
       const spec = VEHICLE_SPECS[playerVehicle.type] || VEHICLE_SPECS.car1;
       const throttle = (keys['KeyW'] || keys['ArrowUp'] || touchState.gas) ? 1 : 0;
@@ -1759,37 +1743,46 @@
       const handbrake = keys['Space'] ? 1 : 0;
       const boosting = (keys['ShiftLeft'] || keys['ShiftRight'] || touchState.nitro) && nitroAmount > 2 && throttle > 0;
 
-      if (boosting) nitroAmount = Math.max(0, nitroAmount - 28 * dt);
-      else nitroAmount = Math.min(100, nitroAmount + 12 * dt);
-
-      const maxSpd = spec.maxSpeed * (boosting ? 1.38 : 1.0);
-      const accel = spec.accel * (boosting ? 1.55 : 1.0);
-
-      if (throttle) playerVehicle.speed += accel * dt;
-      else if (reverse) playerVehicle.speed -= accel * 0.85 * dt;
-      else playerVehicle.speed *= Math.pow(0.28, dt);
-
-      if (handbrake) playerVehicle.speed *= Math.pow(0.08, dt);
-      playerVehicle.speed = Math.max(-maxSpd * 0.42, Math.min(maxSpd, playerVehicle.speed));
-
-      const steerInput = steerLeft - steerRight;
-      if (Math.abs(playerVehicle.speed) > 0.8) {
-        const dirSign = playerVehicle.speed >= 0 ? 1 : -1;
-        const driftFactor = handbrake ? 1.32 : 1.0;
-        playerVehicle.rotY += steerInput * spec.turnRate * driftFactor * dirSign * dt;
+      // Fast nitro logic
+      if (boosting) {
+        nitroAmount = Math.max(0, nitroAmount - 50 * dt);
+        playerVehicle.speed += spec.accel * 2.5 * dt; // Massive instant boost
+      } else {
+        nitroAmount = Math.min(100, nitroAmount + 15 * dt);
       }
 
-      _fwd.set(Math.sin(playerVehicle.rotY), 0, Math.cos(playerVehicle.rotY));
-      const targetVx = _fwd.x * playerVehicle.speed;
-      const targetVz = _fwd.z * playerVehicle.speed;
-      const lateralBlend = handbrake ? 2.6 : 7.5;
+      const maxSpd = spec.maxSpeed * (boosting ? 1.5 : 1.0);
+      
+      // Snappy acceleration and braking
+      if (throttle) {
+        playerVehicle.speed += spec.accel * dt;
+      } else if (reverse) {
+        playerVehicle.speed -= spec.accel * 1.5 * dt; // Hard brakes
+      } else {
+        playerVehicle.speed *= Math.pow(0.1, dt); // Stops instantly
+      }
 
-      playerVehicle.vx += (targetVx - playerVehicle.vx) * Math.min(1, lateralBlend * dt);
-      playerVehicle.vz += (targetVz - playerVehicle.vz) * Math.min(1, lateralBlend * dt);
+      if (handbrake) playerVehicle.speed *= Math.pow(0.02, dt);
+      
+      // Clamp speed
+      playerVehicle.speed = Math.max(-maxSpd * 0.4, Math.min(maxSpd, playerVehicle.speed));
+
+      // Snappy Steering (Direct rotation)
+      const steerInput = steerLeft - steerRight;
+      if (Math.abs(playerVehicle.speed) > 0.5) {
+        // Steer speed increases with speed, up to 100% at 50% max speed
+        const speedFactor = Math.min(1.0, Math.abs(playerVehicle.speed) / (spec.maxSpeed * 0.5));
+        playerVehicle.rotY += steerInput * spec.turnRate * speedFactor * dt;
+      }
+
+      // Direct movement application (No lateral drag, instant response)
+      playerVehicle.vx = Math.sin(playerVehicle.rotY) * playerVehicle.speed;
+      playerVehicle.vz = Math.cos(playerVehicle.rotY) * playerVehicle.speed;
 
       const nextX = playerVehicle.x + playerVehicle.vx * dt;
       const nextZ = playerVehicle.z + playerVehicle.vz * dt;
 
+      // Collision handling
       let blockedX = false, blockedZ = false;
       for (let i = 0; i < placedBuildings.length; i++) {
         const b = placedBuildings[i];
@@ -1798,17 +1791,19 @@
       }
 
       if (!blockedX) playerVehicle.x = nextX;
-      else { playerVehicle.vx *= -0.35; playerVehicle.speed *= 0.4; }
+      else { playerVehicle.vx = 0; playerVehicle.speed *= -0.2; } // Bounce off slightly
+      
       if (!blockedZ) playerVehicle.z = nextZ;
-      else { playerVehicle.vz *= -0.35; playerVehicle.speed *= 0.4; }
+      else { playerVehicle.vz = 0; playerVehicle.speed *= -0.2; }
 
+      // Ground & Jump Logic
       const groundY = getGroundHeight(playerVehicle.x, playerVehicle.z);
       if (playerVehicle.y <= groundY + 0.15 && playerVehicle.vy <= 0) {
         const slopeBoost = (groundY - playerVehicle.y) / Math.max(dt, 0.008);
         playerVehicle.y = groundY;
-        playerVehicle.vy = slopeBoost > 4 ? Math.min(16, slopeBoost * 0.75) : 0;
+        playerVehicle.vy = slopeBoost > 4 ? Math.min(20, slopeBoost * 1.2) : 0;
       } else {
-        playerVehicle.vy -= 26 * dt;
+        playerVehicle.vy -= 35 * dt;
         playerVehicle.y += playerVehicle.vy * dt;
         if (playerVehicle.y < groundY) { playerVehicle.y = groundY; playerVehicle.vy = 0; }
       }
@@ -1819,9 +1814,11 @@
         playerVehicle.vx = playerVehicle.vz = playerVehicle.vy = playerVehicle.speed = 0;
       }
 
+      // Apply position
       playerVehicle.mesh.position.set(playerVehicle.x, playerVehicle.y, playerVehicle.z);
       playerVehicle.mesh.rotation.y = playerVehicle.rotY;
 
+      // Wanted / Checkpoint triggers
       const kmh = Math.abs(playerVehicle.speed) * 3.1;
       if (kmh > 195 && wantedLevel === 0) addWantedHeat(1, 'RECKLESS SPEEDING!');
 
@@ -1829,7 +1826,7 @@
         const cp = checkpoints[i];
         if (!cp.collected && Math.hypot(playerVehicle.x - cp.x, playerVehicle.z - cp.z) < 9.5) {
           cp.collected = true; cp.mesh.visible = false; ringsCollected++; cash += 500; nitroAmount = 100;
-          showToast(`CHECKPOINT CLEARED! +$500 & FULL NITRO (${ringsCollected}/${checkpoints.length})`);
+          showToast(`CHECKPOINT CLEARED! +$500 & FULL NITRO`);
         }
       }
 
@@ -2003,7 +2000,7 @@
     }
 
     // =========================================================================
-    // 13. CAMERA CONTROLLERS & MAIN LOOP
+    // 13. DELAYED CHASE CAMERA
     // =========================================================================
     function updateCamera(dt, elapsed) {
       if (gameMode === 'menu') {
@@ -2033,26 +2030,33 @@
         return;
       }
 
-      const dists = [11.5, 19.5, 1.4];
-      const heights = [4.6, 8.2, 1.85];
-      const lookAhead = cameraMode === 2 ? 18 : 6;
+      // Camera modes (Chase, Far, Hood)
+      const dists = [12.5, 22.0, 0.5];
+      const heights = [5.0, 9.0, 2.0];
+      const lookAhead = cameraMode === 2 ? 20 : 10; // Look further ahead
 
       const camDist = dists[cameraMode];
       const camHeight = heights[cameraMode];
 
+      // Calculate ideal target position
       const desiredX = playerVehicle.x - Math.sin(playerVehicle.rotY) * camDist;
       const desiredZ = playerVehicle.z - Math.cos(playerVehicle.rotY) * camDist;
       const desiredY = playerVehicle.y + camHeight;
 
-      const lerpRate = cameraMode === 2 ? 1 : Math.min(1, 9.5 * dt);
+      // DELAYED CAMERA: The camera lerps towards the target smoothly
+      // Higher lerp = tighter/faster follow. Lower = floatier/laggy.
+      const lerpRate = cameraMode === 2 ? 1 : Math.min(1, 6.5 * dt);
+      
       camera.position.x += (desiredX - camera.position.x) * lerpRate;
       camera.position.y += (desiredY - camera.position.y) * lerpRate;
       camera.position.z += (desiredZ - camera.position.z) * lerpRate;
 
+      // Look ahead of the vehicle based on speed
+      const speedOffset = Math.min(10, Math.abs(playerVehicle.speed) * 0.1);
       camera.lookAt(
-        playerVehicle.x + Math.sin(playerVehicle.rotY) * lookAhead,
-        playerVehicle.y + 1.5,
-        playerVehicle.z + Math.cos(playerVehicle.rotY) * lookAhead
+        playerVehicle.x + Math.sin(playerVehicle.rotY) * (lookAhead + speedOffset),
+        playerVehicle.y + 2.0,
+        playerVehicle.z + Math.cos(playerVehicle.rotY) * (lookAhead + speedOffset)
       );
     }
 
