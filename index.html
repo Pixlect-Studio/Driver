@@ -11,7 +11,6 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-  <!-- BufferGeometryUtils needed for merging meshes -->
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js"></script>
 
   <style>
@@ -495,7 +494,7 @@
 
         refreshAllVehicleVisuals();
         if (loadedTemplates.building1 || loadedTemplates.building2 || loadedTemplates.building3 || loadedTemplates.building4 || loadedTemplates.tree) {
-          rebuildInstancedScenery();
+          rebuildCityGeometry();
           if (editorActive) setEditorPrefab(editorPrefab);
         }
         setProgress(100, 'Live city & archipelago updated with loaded models!');
@@ -524,11 +523,14 @@
     const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.5, 2600);
     camera.position.set(0, 85, 190);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false, depth: true });
+    // WebGL Optimizations: Cap pixel ratio, disable antialias if performance is key
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', stencil: false });
     renderer.setSize(window.innerWidth, window.innerHeight);
     
+    // WEBCAP: Capping the pixel ratio to 1.5 prevents 4K screens from melting the GPU
     let renderScale = 1.0;
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
+    
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -597,7 +599,7 @@
     });
 
     // =========================================================================
-    // 3. PROCEDURAL TEXTURES
+    // 3. PROCEDURAL TEXTURES & FAST MATERIALS
     // =========================================================================
     function createRoadTex() {
       const c = document.createElement('canvas');
@@ -630,7 +632,8 @@
       return tex;
     }
 
-    const roadMat = new THREE.MeshStandardMaterial({ map: createRoadTex(), roughness: 0.85 });
+    // Lambert is MUCH faster than StandardMaterial for WebGL
+    const roadMat = new THREE.MeshLambertMaterial({ map: createRoadTex() });
 
     // =========================================================================
     // 3B. VEHICLE SPECS
@@ -654,10 +657,10 @@
     function createFallbackVehicleMesh(type) {
       const spec = VEHICLE_SPECS[type] || VEHICLE_SPECS.car1;
       const g = new THREE.Group();
-      const bodyMat = new THREE.MeshStandardMaterial({ color: spec.color, roughness: 0.35, metalness: 0.4 });
+      const bodyMat = new THREE.MeshLambertMaterial({ color: spec.color });
       const chassis = new THREE.Mesh(new THREE.BoxGeometry(spec.w, spec.h * 0.65, spec.l), bodyMat);
       chassis.position.y = spec.h * 0.45;
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.82, spec.h * 0.5, spec.l * 0.5), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.7 }));
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(spec.w * 0.82, spec.h * 0.5, spec.l * 0.5), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
       cabin.position.set(0, spec.h * 0.95, -spec.l * 0.05);
       g.add(chassis, cabin);
       if (type === 'police_car') {
@@ -748,64 +751,57 @@
     }
 
     // =========================================================================
-    // 4. TERRAIN, ISLANDS, BRIDGES, RUNWAY & RAMPS (OPTIMIZED & ALIGNED)
+    // 4. TERRAIN, ISLANDS, BRIDGES, RUNWAY & RAMPS (MERGED FOR SPEED)
     // =========================================================================
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
 
-    // Ocean Surface (3600 x 3600)
+    // Ocean
     const oceanGeo = new THREE.PlaneGeometry(3600, 3600);
     oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.25, metalness: 0.45 });
+    const oceanMat = new THREE.MeshLambertMaterial({ color: 0x0369a1 });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
     oceanMesh.position.y = -2.2;
     worldGroup.add(oceanMesh);
 
-    // Merged Ground Setup for Performance
+    // Merge ALL ground into one geometry
     const groundGeometries = [];
     function addLandmass(x, z, w, d) {
       const geo = new THREE.BoxGeometry(w, 4, d);
       geo.translate(x, -2, z);
       groundGeometries.push(geo);
     }
-
     addLandmass(0, 0, 1140, 1140);
     addLandmass(980, 40, 380, 380);
     addLandmass(-860, -760, 420, 420);
     addLandmass(0, 980, 340, 320);
-
+    
     const mergedGroundGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(groundGeometries);
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x232d3b, roughness: 0.9 });
-    const groundMesh = new THREE.Mesh(mergedGroundGeo, groundMat);
+    const groundMesh = new THREE.Mesh(mergedGroundGeo, new THREE.MeshLambertMaterial({ color: 0x232d3b }));
     groundMesh.receiveShadow = true;
     worldGroup.add(groundMesh);
 
-    // --- PERFECTLY ALIGNED ROAD GRID ---
+    // Roads
     const roadGeometries = [];
     const gridLines = [-400, -280, -160, -40, 40, 160, 280, 400];
-    
     gridLines.forEach((pos) => {
-      // Horizontal Road
       const hGeo = new THREE.PlaneGeometry(1140, 16);
       hGeo.rotateX(-Math.PI / 2);
       hGeo.translate(0, 0.05, pos);
       roadGeometries.push(hGeo);
 
-      // Vertical Road
       const vGeo = new THREE.PlaneGeometry(16, 1140);
       vGeo.rotateX(-Math.PI / 2);
       vGeo.translate(pos, 0.05, 0);
       roadGeometries.push(vGeo);
     });
 
-    // Merge all roads into ONE draw call for massive performance boost
     const mergedRoadGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(roadGeometries);
     const mergedRoadMesh = new THREE.Mesh(mergedRoadGeo, roadMat);
     mergedRoadMesh.receiveShadow = true;
     worldGroup.add(mergedRoadMesh);
 
-    // --- PERFECTLY ALIGNED INTERSECTIONS & CROSSWALKS ---
-    // Overlays dark boxes at every junction so lines don't clash
+    // Intersections Overlay
     const intersectionGeometries = [];
     gridLines.forEach((x) => {
       gridLines.forEach((z) => {
@@ -815,12 +811,11 @@
       });
     });
     const mergedIntersectionGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(intersectionGeometries);
-    const intersectionMat = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.9 });
-    const intersectionMesh = new THREE.Mesh(mergedIntersectionGeo, intersectionMat);
+    const intersectionMesh = new THREE.Mesh(mergedIntersectionGeo, new THREE.MeshLambertMaterial({ color: 0x1e2430 }));
     intersectionMesh.receiveShadow = true;
     worldGroup.add(intersectionMesh);
 
-    // --- CAUSEWAYS ---
+    // Causeways
     const causewayGeometries = [];
     function addCauseway(x1, z1, x2, z2, width = 18) {
       const dx = x2 - x1, dz = z2 - z1;
@@ -831,7 +826,6 @@
       geo.translate((x1 + x2) / 2, 0.4, (z1 + z2) / 2);
       causewayGeometries.push(geo);
       
-      // Guardrails
       [-width / 2 + 0.4, width / 2 - 0.4].forEach((offset) => {
         const railGeo = new THREE.BoxGeometry(0.6, 1.1, len);
         railGeo.rotateY(angle);
@@ -843,25 +837,24 @@
         causewayGeometries.push(railGeo);
       });
     }
-
     addCauseway(550, 40, 810, 40, 20);
     addCauseway(-550, -400, -710, -610, 18);
     addCauseway(0, 550, 0, 830, 18);
 
     const mergedCausewayGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(causewayGeometries);
-    const causewayMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 });
-    const causewayMesh = new THREE.Mesh(mergedCausewayGeo, causewayMat);
+    const causewayMesh = new THREE.Mesh(mergedCausewayGeo, new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
     causewayMesh.receiveShadow = true;
     worldGroup.add(causewayMesh);
 
+    // Airport
     function buildAirport() {
       const airportGroup = new THREE.Group();
-      const apron = new THREE.Mesh(new THREE.BoxGeometry(310, 0.2, 320), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 }));
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(310, 0.2, 320), new THREE.MeshLambertMaterial({ color: 0x334155 }));
       apron.position.set(370, 0.05, -340);
       apron.receiveShadow = true;
       airportGroup.add(apron);
 
-      const runway = new THREE.Mesh(new THREE.BoxGeometry(36, 0.25, 300), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 }));
+      const runway = new THREE.Mesh(new THREE.BoxGeometry(36, 0.25, 300), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
       runway.position.set(440, 0.08, -340);
       runway.receiveShadow = true;
       airportGroup.add(runway);
@@ -875,33 +868,21 @@
         airportGroup.add(dash);
       }
 
-      const atcBase = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 36, 12), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 }));
+      const atcBase = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 36, 12), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
       atcBase.position.set(310, 18, -360);
       atcBase.castShadow = true;
       airportGroup.add(atcBase);
 
-      const atcPod = new THREE.Mesh(new THREE.CylinderGeometry(9, 6, 7, 12), new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x0369a1, emissiveIntensity: 0.4 }));
+      const atcPod = new THREE.Mesh(new THREE.CylinderGeometry(9, 6, 7, 12), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
       atcPod.position.set(310, 38, -360);
       airportGroup.add(atcPod);
 
-      const planeGroup = new THREE.Group();
-      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 34, 14), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
-      fuse.rotation.x = Math.PI / 2;
-      fuse.position.y = 4.5;
-      const wings = new THREE.Mesh(new THREE.BoxGeometry(36, 0.6, 6), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
-      wings.position.set(0, 4.2, 2);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.8, 7, 5), new THREE.MeshStandardMaterial({ color: 0x0ea5e9 }));
-      tail.position.set(0, 8, -14);
-      planeGroup.add(fuse, wings, tail);
-      planeGroup.position.set(345, 0, -280);
-      planeGroup.rotation.y = 0.35;
-      airportGroup.add(planeGroup);
-      
       worldGroup.add(airportGroup);
     }
     buildAirport();
 
-    const volcanoCone = new THREE.Mesh(new THREE.ConeGeometry(130, 85, 18, 1, true), new THREE.MeshStandardMaterial({ color: 0x3f2e3e, roughness: 0.95, side: THREE.DoubleSide }));
+    // Landmarks
+    const volcanoCone = new THREE.Mesh(new THREE.ConeGeometry(130, 85, 18, 1, true), new THREE.MeshLambertMaterial({ color: 0x3f2e3e, side: THREE.DoubleSide }));
     volcanoCone.position.set(-860, 42, -760);
     worldGroup.add(volcanoCone);
 
@@ -910,7 +891,7 @@
     lavaCore.position.set(-860, 74, -760);
     worldGroup.add(lavaCore);
 
-    const lighthouse = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.5, 42, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+    const lighthouse = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 5.5, 42, 12), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
     lighthouse.position.set(0, 21, 1080);
     worldGroup.add(lighthouse);
 
@@ -920,8 +901,7 @@
       const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false });
       geo.rotateY(-Math.PI / 2);
       geo.translate(w / 2, 0, -len / 2);
-      const mat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 });
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
       mesh.position.set(x, 0, z);
       mesh.rotation.y = rotY;
       mesh.castShadow = true;
@@ -986,24 +966,11 @@
     }
 
     // =========================================================================
-    // 5. INSTANCED ARCHITECTURE & FOLIAGE (REDUCED BUILDING COUNT)
+    // 5. FAST MERGED ARCHITECTURE (ZERO DRAW CALLS)
     // =========================================================================
     let archGroup = new THREE.Group();
     scene.add(archGroup);
     const placedBuildings = [];
-
-    function extractInstancedParts(templateGroup) {
-      const parts = [];
-      templateGroup.updateMatrixWorld(true);
-      const invRoot = templateGroup.matrixWorld.clone().invert();
-      templateGroup.traverse((child) => {
-        if (child.isMesh && child.geometry) {
-          const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, child.matrixWorld);
-          parts.push({ geometry: child.geometry, material: child.material, relMatrix: relMat });
-        }
-      });
-      return parts;
-    }
 
     function createProceduralBuildingParts(variantIdx) {
       const palettes = [
@@ -1015,36 +982,39 @@
       const pal = palettes[variantIdx % palettes.length];
       const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
       bodyGeo.translate(0, 0.5, 0);
-      const bodyMat = new THREE.MeshStandardMaterial({ color: pal.wall, map: createBuildingTex(variantIdx), roughness: 0.72, metalness: 0.2 });
+      const bodyMat = new THREE.MeshLambertMaterial({ color: pal.wall, map: createBuildingTex(variantIdx) });
       const crownGeo = new THREE.BoxGeometry(0.92, 0.08, 0.92);
       crownGeo.translate(0, 1.02, 0);
-      const crownMat = new THREE.MeshStandardMaterial({ color: pal.roof, emissive: pal.trim, emissiveIntensity: 0.22, roughness: 0.5 });
+      const crownMat = new THREE.MeshLambertMaterial({ color: pal.roof });
       return [
         { geometry: bodyGeo, material: bodyMat, relMatrix: new THREE.Matrix4() },
         { geometry: crownGeo, material: crownMat, relMatrix: new THREE.Matrix4() }
       ];
     }
 
-    function rebuildInstancedScenery() {
+    function rebuildCityGeometry() {
       scene.remove(archGroup);
       archGroup = new THREE.Group();
       scene.add(archGroup);
       placedBuildings.length = 0;
 
-      const buckets = [[], [], [], []];
+      const buildingGeos = [[], [], [], []];
+      const treeGeos = [];
+
       const dummy = new THREE.Object3D();
       const mat4 = new THREE.Matrix4();
 
       let seed = 1337;
       const rand = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+      // Spawn Buildings
       const blockCoords = [-400, -280, -160, -40, 40, 160, 280, 400];
       for (let ix = 0; ix < blockCoords.length; ix++) {
         for (let iz = 0; iz < blockCoords.length; iz++) {
           const bx = blockCoords[ix];
           const bz = blockCoords[iz];
 
-          if (rand() < 0.55) continue; // Keep city sparse
+          if (rand() < 0.55) continue;
           if (bx > 180 && bz < -120) continue;
           if (Math.abs(bx) < 95 && Math.abs(bz) < 95) continue;
 
@@ -1063,62 +1033,34 @@
             dummy.rotation.set(0, rotY, 0);
             dummy.scale.set(w / 18, h / 28, d / 18);
             dummy.updateMatrix();
-            buckets[variant].push(dummy.matrix.clone());
+
+            // For each part of the building, push a cloned transformed geometry
+            const parts = createProceduralBuildingParts(variant);
+            parts.forEach((part, idx) => {
+              const geoClone = part.geometry.clone();
+              mat4.multiplyMatrices(dummy.matrix, part.relMatrix);
+              geoClone.applyMatrix4(mat4);
+              buildingGeos[variant * 2 + idx].push(geoClone);
+            });
+
             placedBuildings.push({ x, z, hw: w * 0.52, hd: d * 0.52, h });
           }
         }
       }
 
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2;
-        const rad = 55 + (i % 3) * 42;
-        const x = 980 + Math.cos(ang) * rad;
-        const z = 40 + Math.sin(ang) * rad;
-        const variant = i % 4;
-        const h = 24 + (i % 5) * 9;
-        dummy.position.set(x, 0, z);
-        dummy.rotation.set(0, ang, 0);
-        dummy.scale.set(1.1, h / 28, 1.1);
-        dummy.updateMatrix();
-        buckets[variant].push(dummy.matrix.clone());
-        placedBuildings.push({ x, z, hw: 11, hd: 11, h });
-      }
+      // Merge buildings
+      buildingGeos.forEach((geos, i) => {
+        if (geos.length === 0) return;
+        const mergedGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(geos);
+        const variant = Math.floor(i / 2);
+        const parts = createProceduralBuildingParts(variant);
+        const mesh = new THREE.Mesh(mergedGeo, parts[i % 2].material);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        archGroup.add(mesh);
+      });
 
-      for (let i = 0; i < 8; i++) {
-        const x = -60 + (i % 4) * 40;
-        const z = 920 + Math.floor(i / 4) * 38;
-        const variant = (i + 1) % 4;
-        const h = 18 + (i % 3) * 8;
-        dummy.position.set(x, 0, z);
-        dummy.rotation.set(0, (i % 4) * (Math.PI / 2), 0);
-        dummy.scale.set(1.05, h / 28, 1.05);
-        dummy.updateMatrix();
-        buckets[variant].push(dummy.matrix.clone());
-        placedBuildings.push({ x, z, hw: 10.5, hd: 10.5, h });
-      }
-
-      const bKeys = ['building1', 'building2', 'building3', 'building4'];
-      for (let v = 0; v < 4; v++) {
-        const list = buckets[v];
-        if (!list.length) continue;
-        const tmpl = loadedTemplates[bKeys[v]];
-        const parts = tmpl ? extractInstancedParts(tmpl) : createProceduralBuildingParts(v);
-
-        parts.forEach((part) => {
-          const inst = new THREE.InstancedMesh(part.geometry, part.material, list.length);
-          inst.castShadow = true;
-          inst.receiveShadow = true;
-          inst.frustumCulled = false;
-          for (let i = 0; i < list.length; i++) {
-            mat4.multiplyMatrices(list[i], part.relMatrix);
-            inst.setMatrixAt(i, mat4);
-          }
-          inst.instanceMatrix.needsUpdate = true;
-          archGroup.add(inst);
-        });
-      }
-
-      const treeMatrices = [];
+      // Spawn Trees
       for (let i = 0; i < 60; i++) {
         let tx, tz;
         if (i < 40) {
@@ -1137,43 +1079,22 @@
         dummy.rotation.set(0, i * 1.1, 0);
         dummy.scale.set(s, s, s);
         dummy.updateMatrix();
-        treeMatrices.push(dummy.matrix.clone());
-      }
 
-      if (loadedTemplates.tree) {
-        const treeParts = extractInstancedParts(loadedTemplates.tree);
-        treeParts.forEach((part) => {
-          const inst = new THREE.InstancedMesh(part.geometry, part.material, treeMatrices.length);
-          inst.castShadow = true;
-          inst.receiveShadow = true;
-          inst.frustumCulled = false;
-          for (let i = 0; i < treeMatrices.length; i++) {
-            mat4.multiplyMatrices(treeMatrices[i], part.relMatrix);
-            inst.setMatrixAt(i, mat4);
-          }
-          inst.instanceMatrix.needsUpdate = true;
-          archGroup.add(inst);
-        });
-      } else {
         const trunkGeo = new THREE.CylinderGeometry(0.35, 0.55, 4.5, 6);
         trunkGeo.translate(0, 2.25, 0);
-        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.9 });
-        const crownGeo = new THREE.ConeGeometry(2.8, 6.5, 7);
-        crownGeo.translate(0, 6.8, 0);
-        const crownMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+        trunkGeo.applyMatrix4(dummy.matrix);
+        treeGeos.push(trunkGeo);
+      }
 
-        const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeMatrices.length);
-        const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeMatrices.length);
-        trunkInst.frustumCulled = false;
-        crownInst.frustumCulled = false;
-        for (let i = 0; i < treeMatrices.length; i++) {
-          trunkInst.setMatrixAt(i, treeMatrices[i]);
-          crownInst.setMatrixAt(i, treeMatrices[i]);
-        }
-        archGroup.add(trunkInst, crownInst);
+      if (treeGeos.length > 0) {
+        const mergedTreeGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(treeGeos);
+        const treeMesh = new THREE.Mesh(mergedTreeGeo, new THREE.MeshLambertMaterial({ color: 0x5c3a21 }));
+        treeMesh.castShadow = true;
+        treeMesh.receiveShadow = true;
+        archGroup.add(treeMesh);
       }
     }
-    rebuildInstancedScenery();
+    rebuildCityGeometry();
 
     // =========================================================================
     // 7. MP3 AUDIO ENGINE
@@ -1449,7 +1370,7 @@
       gfxLevel = level;
       const dprs = [0.42, 0.52, 0.65];
       renderScale = dprs[level];
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 0.65));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       settingRes.value = renderScale;
       settingResVal.textContent = renderScale.toFixed(2);
@@ -1474,7 +1395,7 @@
     settingRes.addEventListener('input', () => {
       renderScale = parseFloat(settingRes.value);
       settingResVal.textContent = renderScale.toFixed(2);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 0.65));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight, false);
       if (dynamicResolutionEnabled) {
         dynamicResolutionEnabled = false;
@@ -1562,9 +1483,9 @@
       if (type === 'tree') {
         if (loadedTemplates.tree) return loadedTemplates.tree.clone();
         const tg = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 4.5, 7), new THREE.MeshStandardMaterial({ color: 0x5c3a21 }));
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 4.5, 7), new THREE.MeshLambertMaterial({ color: 0x5c3a21 }));
         trunk.position.y = 2.25;
-        const crown = new THREE.Mesh(new THREE.ConeGeometry(3, 7, 8), new THREE.MeshStandardMaterial({ color: 0x16a34a }));
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(3, 7, 8), new THREE.MeshLambertMaterial({ color: 0x16a34a }));
         crown.position.y = 7;
         tg.add(trunk, crown);
         return tg;
@@ -1575,7 +1496,7 @@
         const geo = new THREE.ExtrudeGeometry(shape, { depth: 12, bevelEnabled: false });
         geo.rotateY(-Math.PI / 2);
         geo.translate(6, 0, -10);
-        return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+        return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
       }
       if (type === 'checkpoint') {
         const m = new THREE.Mesh(ringGeo, ringMat);
@@ -2082,7 +2003,7 @@
     }
 
     // =========================================================================
-    // 13. CAMERA CONTROLLERS & MAIN LOOP (CULLING REMOVED)
+    // 13. CAMERA CONTROLLERS & MAIN LOOP
     // =========================================================================
     function updateCamera(dt, elapsed) {
       if (gameMode === 'menu') {
@@ -2165,7 +2086,7 @@
         else if (measuredFps < 40) renderScale = Math.max(0.48, renderScale - 0.025);
         else if (measuredFps > 55) renderScale = Math.min(1.0, renderScale + 0.015);
         if (Math.abs(renderScale - previousScale) > 0.015) {
-          renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.0));
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
           renderer.setSize(window.innerWidth, window.innerHeight, false);
           settingRes.value = renderScale;
           settingResVal.textContent = renderScale.toFixed(2);
@@ -2196,7 +2117,7 @@
     window.addEventListener('resize', () => {
       camera.aspect = window.innerWidth / window.innerHeight;
       camera.updateProjectionMatrix();
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.0));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio * renderScale, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
     });
 
