@@ -55,7 +55,9 @@
           <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">car1.glb</span>
           <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">army_truck.glb</span>
           <span class="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">police_car.glb</span>
-          <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">building1–4.glb</span>
+          <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">car2.glb</span>
+          <span class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">airplane1.glb</span>
+          <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">custom buildings</span>
           <span class="px-2 py-0.5 rounded-full bg-lime-500/20 text-lime-300 border border-lime-500/30">tree.glb</span>
           <span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">mp3 audio</span>
         </div>
@@ -79,6 +81,11 @@
             <option value="paradise">Paradise Resort Island</option>
             <option value="volcano">Volcano Observatory</option>
             <option value="alcatraz">Alcatraz Fortress Atoll</option>
+            <option value="research">Helios Research Center</option>
+            <option value="desert">Sunset Dunes Desert</option>
+            <option value="beach">Palm Bay Beach</option>
+            <option value="port">Apex Harbor Port</option>
+            <option value="dune">Dune Point Isle</option>
           </select>
         </div>
         <div>
@@ -222,7 +229,7 @@
         <div class="hud-glass rounded-2xl px-4 py-2.5 text-right text-white">
           <div id="hud-vehicle-name" class="text-sm font-extrabold text-amber-300">STREET COUPE (car1.glb)</div>
           <div class="text-[11px] font-mono text-slate-300">
-            [1] Car1 &bull; [2] Army Truck &bull; [3] Police &bull; [F] Hijack
+            [1] Car1 &bull; [2] Army Truck &bull; [3] Police &bull; [4] Sport GT &bull; [5] Plane &bull; [F] Hijack
           </div>
         </div>
       </div>
@@ -358,8 +365,10 @@
     // =========================================================================
     const loadedTemplates = {
       car1: null, army_truck: null, police_car: null,
-      building1: null, building2: null, building3: null, building4: null, tree: null
+      building1: null, building2: null, building3: null, building4: null, tree: null,
+      car2: null, airplane1: null
     };
+    // Buildings are 100% custom procedural geometry — no GLB models needed
     const AUDIO_FILES = ['policesiren.mp3', 'driving.mp3', 'chasemusic.mp3', 'normalmusic.mp3'];
     const audioTracks = { policesiren: null, driving: null, chasemusic: null, normalmusic: null };
     const fileMap = new Map();
@@ -367,12 +376,10 @@
     const gltfLoader = new THREE.GLTFLoader();
     const MODEL_RULES = {
       'car1.glb': { key: 'car1', targetLen: 4.6, rotY: 0 },
+      'car2.glb': { key: 'car2', targetLen: 4.5, rotY: 0 },
       'army_truck.glb': { key: 'army_truck', targetLen: 7.4, rotY: 0 },
       'police_car.glb': { key: 'police_car', targetLen: 4.8, rotY: 0 },
-      'building1.glb': { key: 'building1', targetHeight: 28, rotY: 0 },
-      'building2.glb': { key: 'building2', targetHeight: 32, rotY: 0 },
-      'building3.glb': { key: 'building3', targetHeight: 36, rotY: 0 },
-      'building4.glb': { key: 'building4', targetHeight: 42, rotY: 0 },
+      'airplane1.glb': { key: 'airplane1', targetLen: 34, rotY: 0 },
       'tree.glb': { key: 'tree', targetHeight: 9.5, rotY: 0 }
     };
 
@@ -494,7 +501,7 @@
         }
 
         refreshAllVehicleVisuals();
-        if (loadedTemplates.building1 || loadedTemplates.building2 || loadedTemplates.building3 || loadedTemplates.building4 || loadedTemplates.tree) {
+        if (loadedTemplates.tree) {
           rebuildCityGeometry();
           if (editorActive) setEditorPrefab(editorPrefab);
         }
@@ -614,16 +621,22 @@
 
     function createBuildingTex(variant) {
       const c = document.createElement('canvas');
-      c.width = 128; c.height = 256;
+      c.width = 256; c.height = 512;
       const ctx = c.getContext('2d');
       const bases = ['#1e293b', '#27272a', '#172554', '#1f2937'];
       const lits = ['#fde68a', '#bae6fd', '#fed7aa', '#bbf7d0'];
-      ctx.fillStyle = bases[variant % bases.length]; ctx.fillRect(0, 0, 128, 256);
-      for (let y = 10; y < 246; y += 16) {
-        for (let x = 10; x < 118; x += 18) {
-          const lit = ((x * 7 + y * 13 + variant * 5) % 5) !== 0;
-          ctx.fillStyle = lit ? lits[variant % lits.length] : '#0f172a';
-          ctx.fillRect(x, y, 11, 10);
+      ctx.fillStyle = bases[variant % bases.length];
+      ctx.fillRect(0, 0, 256, 512);
+      // Window grid with floor bands
+      for (let y = 14, floor = 0; y < 500; y += 30, floor++) {
+        ctx.fillStyle = 'rgba(148,163,184,0.16)';
+        ctx.fillRect(0, y + 22, 256, 4);
+        for (let x = 14; x < 242; x += 30) {
+          const lit = ((x * 7 + y * 13 + variant * 5) % 10) < 4;
+          ctx.fillStyle = lit ? lits[variant % lits.length] : 'rgba(15,23,42,0.92)';
+          ctx.fillRect(x, y, 18, 18);
+          ctx.fillStyle = 'rgba(255,255,255,0.06)';
+          ctx.fillRect(x, y, 18, 5);
         }
       }
       const tex = new THREE.CanvasTexture(c);
@@ -638,18 +651,26 @@
     // =========================================================================
     const VEHICLE_SPECS = {
       car1: { key: 'car1', label: 'STREET COUPE (car1.glb)', maxSpeed: 110, accel: 140, turnRate: 3.2, color: 0x38bdf8, w: 2.2, h: 1.35, l: 4.6 },
+      car2: { key: 'car2', label: 'SPORT GT (car2.glb)', maxSpeed: 128, accel: 175, turnRate: 3.6, color: 0xf43f5e, w: 2.1, h: 1.25, l: 4.5 },
       army_truck: { key: 'army_truck', label: 'MILITARY TRUCK (army_truck.glb)', maxSpeed: 85, accel: 100, turnRate: 2.2, color: 0x4d7c0f, w: 2.8, h: 2.5, l: 7.4 },
-      police_car: { key: 'police_car', label: 'LSPD INTERCEPTOR (police_car.glb)', maxSpeed: 125, accel: 160, turnRate: 3.5, color: 0xf8fafc, w: 2.25, h: 1.45, l: 4.8 }
+      police_car: { key: 'police_car', label: 'LSPD INTERCEPTOR (police_car.glb)', maxSpeed: 125, accel: 160, turnRate: 3.5, color: 0xf8fafc, w: 2.25, h: 1.45, l: 4.8 },
+      airplane1: { key: 'airplane1', label: 'SKYTUG PROPLINER (airplane1.glb)', maxSpeed: 175, accel: 70, turnRate: 1.15, color: 0xe2e8f0, w: 3.2, h: 3.4, l: 34 }
     };
 
     const allVehicles = [];
     const policeUnits = [];
     const ramps = [];
     const checkpoints = [];
+    // Populated by the terrain section below (declared early: getGroundHeight runs at spawn time)
+    const LANDMASSES = [];
+    const BRIDGES = [];
     const garages = [
       { name: 'Downtown Pay & Spray', x: -75, z: 75 },
       { name: 'Airport Hangar Garage', x: 350, z: -210 },
-      { name: 'Paradise Island Valet', x: 980, z: 120 }
+      { name: 'Paradise Island Valet', x: 980, z: 120 },
+      { name: 'Harbor Port Garage', x: -470, z: 140 },
+      { name: 'Desert Station Garage', x: 300, z: 340 },
+      { name: 'Helios Lab Garage', x: 180, z: 905 }
     ];
 
     function createFallbackVehicleMesh(type) {
@@ -667,6 +688,30 @@
         barRed.position.set(-0.35, spec.h * 1.25, 0);
         barBlue.position.set(0.35, spec.h * 1.25, 0);
         g.add(barRed, barBlue);
+      }
+      if (type === 'airplane1') {
+        // fuselage + wings + tail so the plane reads as a plane even before the GLB loads
+        g.clear();
+        const fusMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+        const fus = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.1, 26, 10), fusMat);
+        fus.rotation.x = Math.PI / 2;
+        fus.position.y = 2.4;
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(34, 0.5, 4.6), fusMat);
+        wing.position.set(0, 2.5, 1.5);
+        const tailWing = new THREE.Mesh(new THREE.BoxGeometry(11, 0.4, 2.4), fusMat);
+        tailWing.position.set(0, 3.4, -11.5);
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.45, 4.2, 2.8), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 }));
+        fin.position.set(0, 5.2, -11.5);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(1.45, 3.2, 10), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+        nose.rotation.x = Math.PI / 2;
+        nose.position.set(0, 2.4, 14.4);
+        g.add(fus, wing, tailWing, fin, nose);
+        [[-9, 2.2], [9, 2.2]].forEach(([ex, ez]) => {
+          const eng = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 3.2, 8), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+          eng.rotation.x = Math.PI / 2;
+          eng.position.set(ex, 1.9, ez);
+          g.add(eng);
+        });
       }
       return g;
     }
@@ -692,18 +737,6 @@
     }
 
     const playerVehicle = spawnVehicleEntity('car1', 0, 0, 0, 'player');
-
-    spawnVehicleEntity('car1', 40, -120, 0, 'traffic');
-    spawnVehicleEntity('car1', -160, 40, Math.PI / 2, 'traffic');
-    spawnVehicleEntity('army_truck', 160, 40, Math.PI / 2, 'traffic');
-    spawnVehicleEntity('car1', 280, -40, -Math.PI / 2, 'traffic');
-    spawnVehicleEntity('car1', 980, 110, Math.PI, 'parked');
-    spawnVehicleEntity('army_truck', 0, 860, 0, 'parked');
-
-    spawnVehicleEntity('police_car', 160, -160, 0, 'police');
-    spawnVehicleEntity('police_car', -280, 160, Math.PI / 2, 'police');
-    spawnVehicleEntity('police_car', 340, -240, Math.PI, 'police');
-    spawnVehicleEntity('police_car', -160, -280, -Math.PI / 2, 'police');
 
     function setVehicleEntityModel(entity, newType) {
       entity.type = newType;
@@ -762,15 +795,51 @@
     worldGroup.add(oceanMesh);
 
     const groundGeometries = [];
-    function addLandmass(x, z, w, d) {
+    function addLandmass(x, z, w, d, name = 'ISLE') {
       const geo = new THREE.BoxGeometry(w, 4, d);
       geo.translate(x, -2, z);
       groundGeometries.push(geo);
+      const record = { x, z, w, d, name };
+      LANDMASSES.push(record);
+      return record;
     }
-    addLandmass(0, 0, 1140, 1140);
-    addLandmass(980, 40, 380, 380);
-    addLandmass(-860, -760, 420, 420);
-    addLandmass(0, 980, 340, 320);
+    // --- Core islands ---
+    addLandmass(0, 0, 1140, 1140, 'APEX CITY');
+    addLandmass(980, 40, 380, 380, 'PARADISE RESORT');
+    addLandmass(-860, -760, 420, 420, 'VOLCANO ISLE');
+    addLandmass(0, 980, 380, 380, 'ALCATRAZ ATOLL');
+    // --- New archipelago ---
+    addLandmass(250, 900, 420, 300, 'HELIOS RESEARCH');   // research atoll
+    addLandmass(830, 420, 260, 220, 'DUNE POINT');        // desert isle
+    addLandmass(-450, 850, 240, 200, 'CORAL CAY');        // beach isle
+    addLandmass(-900, 100, 280, 220, 'PELICAN POINT');    // fishing village
+    addLandmass(-450, -850, 300, 260, 'NORTH PINES');     // pine isle
+    addLandmass(-500, -800, 90, 80, 'SUNSET ROCKS');      // tiny isles
+    addLandmass(-1150, -650, 100, 90, 'SUNSET ROCKS');
+    addLandmass(-1000, -950, 110, 90, 'SUNSET ROCKS');
+    addLandmass(700, -300, 100, 80, 'EAST SHOALS');
+    addLandmass(1150, 400, 90, 90, 'EAST SHOALS');
+
+    // Biome tops (thin colored slabs over the raw ground)
+    const biomeGeometries = [];
+    function addBiome(x, z, w, d, color) {
+      const geo = new THREE.PlaneGeometry(w, d);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(x, 0.04, z);
+      biomeGeometries.push({ geo, color });
+    }
+    addBiome(380, 345, 380, 450, 0xd9b36c);   // Sunset Dunes desert quarter
+    addBiome(0, 518, 700, 92, 0xe3c98f);      // Palm Bay beach strip
+    addBiome(250, 900, 400, 280, 0x8f9fab);   // research atoll concrete
+    addBiome(830, 420, 240, 200, 0xd9b36c);   // dune isle
+    addBiome(-450, 850, 220, 180, 0xe3c98f);  // coral cay sand
+    addBiome(-900, 100, 260, 200, 0x5e7d46);  // fishing village grass
+    addBiome(-450, -850, 280, 240, 0x47694d); // north pines
+    addBiome(-500, -800, 80, 70, 0xd9b36c);
+    addBiome(-1150, -650, 90, 80, 0xd9b36c);
+    addBiome(-1000, -950, 100, 80, 0xd9b36c);
+    addBiome(700, -300, 90, 70, 0xe3c98f);
+    addBiome(1150, 400, 80, 80, 0xd9b36c);
     
     const mergedGroundGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(groundGeometries);
     const groundMesh = new THREE.Mesh(mergedGroundGeo, new THREE.MeshLambertMaterial({ color: 0x232d3b }));
@@ -809,35 +878,72 @@
     intersectionMesh.receiveShadow = true;
     worldGroup.add(intersectionMesh);
 
-    const causewayGeometries = [];
-    function addCauseway(x1, z1, x2, z2, width = 18) {
+    // Proper elevated bridges: exact drivable slope profile in getGroundHeight
+    const bridgeGeometries = [];
+    function addBridge(x1, z1, x2, z2, width = 18, deckY = 6, rampFrac = 0.22, low = false) {
       const dx = x2 - x1, dz = z2 - z1;
       const len = Math.hypot(dx, dz), angle = Math.atan2(dx, dz);
-      
-      const geo = new THREE.BoxGeometry(width, 1.4, len);
-      geo.rotateY(angle);
-      geo.translate((x1 + x2) / 2, 0.4, (z1 + z2) / 2);
-      causewayGeometries.push(geo);
-      
-      [-width / 2 + 0.4, width / 2 - 0.4].forEach((offset) => {
-        const railGeo = new THREE.BoxGeometry(0.6, 1.1, len);
-        railGeo.rotateY(angle);
-        railGeo.translate(
-          (x1 + x2) / 2 + Math.cos(angle) * offset,
-          1.3,
-          (z1 + z2) / 2 - Math.sin(angle) * offset
-        );
-        causewayGeometries.push(railGeo);
-      });
-    }
-    addCauseway(550, 40, 810, 40, 20);
-    addCauseway(-550, -400, -710, -610, 18);
-    addCauseway(0, 550, 0, 830, 18);
+      if (len < 4) return;
+      BRIDGES.push({ x1, z1, x2, z2, width, deckY, rampFrac, len });
 
-    const mergedCausewayGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(causewayGeometries);
-    const causewayMesh = new THREE.Mesh(mergedCausewayGeo, new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
-    causewayMesh.receiveShadow = true;
-    worldGroup.add(causewayMesh);
+      const deckGeo = new THREE.BoxGeometry(width, low ? 1.0 : 1.4, len);
+      deckGeo.rotateY(angle);
+      deckGeo.translate((x1 + x2) / 2, deckY - (low ? 0.5 : 0.7), (z1 + z2) / 2);
+      bridgeGeometries.push(deckGeo);
+
+      // Approach ramps (visual sloped slabs matching the ground function)
+      const rampLen = len * rampFrac;
+      const slopeLen = Math.hypot(rampLen, deckY);
+      const slopeAng = Math.atan2(deckY, rampLen);
+      [[x1, z1, 1], [x2, z2, -1]].forEach(([px, pz, dir]) => {
+        const g = new THREE.BoxGeometry(width, 0.9, slopeLen);
+        g.rotateX(-slopeAng * dir);
+        g.rotateY(angle);
+        g.translate(
+          px + Math.sin(angle) * dir * (rampLen / 2),
+          deckY / 2 - 0.25,
+          pz + Math.cos(angle) * dir * (rampLen / 2)
+        );
+        bridgeGeometries.push(g);
+      });
+
+      if (!low) {
+        // Guard rails
+        [-width / 2 + 0.4, width / 2 - 0.4].forEach((offset) => {
+          const railGeo = new THREE.BoxGeometry(0.6, 1.2, len);
+          railGeo.rotateY(angle);
+          railGeo.translate(
+            (x1 + x2) / 2 + Math.cos(angle) * offset,
+            deckY + 0.5,
+            (z1 + z2) / 2 - Math.sin(angle) * offset
+          );
+          bridgeGeometries.push(railGeo);
+        });
+        // Support pillars
+        for (let t = 0.14; t < 0.95; t += 0.18) {
+          const pillarGeo = new THREE.CylinderGeometry(1.7, 2.1, deckY + 3, 8);
+          pillarGeo.translate(x1 + dx * t, (deckY - 3) / 2, z1 + dz * t);
+          bridgeGeometries.push(pillarGeo);
+        }
+      }
+    }
+    addBridge(560, 40, 790, 40, 22, 6);            // Paradise
+    addBridge(-545, -395, -715, -615, 20, 6);      // Volcano
+    addBridge(0, 545, 0, 830, 20, 6);              // Alcatraz
+    addBridge(250, 555, 250, 755, 18, 6);          // Helios Research
+    addBridge(555, 420, 705, 420, 16, 5);          // Dune Point
+    addBridge(-445, 550, -445, 755, 16, 5);        // Coral Cay
+    addBridge(-555, 100, -770, 100, 18, 6);        // Pelican Point
+    addBridge(-450, -545, -450, -725, 16, 5);      // North Pines
+    addBridge(150, 545, 150, 680, 8, 1.2, 0.1, true);  // Palm Bay pier
+    addBridge(-565, -40, -655, -40, 10, 1.2, 0.1, true); // Harbor wharf pier
+    addBridge(-830, 205, -830, 268, 7, 1.1, 0.1, true);  // Village dock
+
+    const mergedBridgeGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(bridgeGeometries);
+    const bridgeMesh = new THREE.Mesh(mergedBridgeGeo, new THREE.MeshLambertMaterial({ color: 0x9aa7b5 }));
+    bridgeMesh.castShadow = true;
+    bridgeMesh.receiveShadow = true;
+    worldGroup.add(bridgeMesh);
 
     function buildAirport() {
       const airportGroup = new THREE.Group();
@@ -851,6 +957,12 @@
       runway.receiveShadow = true;
       airportGroup.add(runway);
 
+      // Second runway (crosswind)
+      const runway2 = new THREE.Mesh(new THREE.BoxGeometry(30, 0.25, 300), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
+      runway2.position.set(310, 0.08, -340);
+      runway2.receiveShadow = true;
+      airportGroup.add(runway2);
+
       const dashGeo = new THREE.PlaneGeometry(1.5, 10);
       const dashMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       for (let z = -470; z <= -210; z += 22) {
@@ -858,20 +970,288 @@
         dash.rotation.x = -Math.PI / 2;
         dash.position.set(440, 0.22, z);
         airportGroup.add(dash);
+        const dash2 = new THREE.Mesh(dashGeo, dashMat);
+        dash2.rotation.x = -Math.PI / 2;
+        dash2.position.set(310, 0.22, z);
+        airportGroup.add(dash2);
       }
 
+      // Runway edge lights (both runways)
+      const lightGeo = new THREE.SphereGeometry(0.45, 6, 5);
+      const lightMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      for (let z = -490; z <= -190; z += 30) {
+        [440, 310].forEach((rx) => {
+          [-20, 20].forEach((off) => {
+            const l = new THREE.Mesh(lightGeo, lightMat);
+            l.position.set(rx + (rx === 440 ? off : off * 0.75), 0.5, z);
+            airportGroup.add(l);
+          });
+        });
+      }
+
+      // Terminal building with glass front
+      const terminal = new THREE.Mesh(new THREE.BoxGeometry(200, 14, 24), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+      terminal.position.set(370, 7, -530);
+      terminal.castShadow = true;
+      airportGroup.add(terminal);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(196, 6, 1), new THREE.MeshLambertMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.35 }));
+      glass.position.set(370, 8, -517.4);
+      airportGroup.add(glass);
+      const canopy = new THREE.Mesh(new THREE.BoxGeometry(210, 1.2, 14), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 }));
+      canopy.position.set(370, 14.5, -522);
+      airportGroup.add(canopy);
+
+      // Two hangars (box + barrel roof)
+      [[505, -450], [505, -260]].forEach(([hx, hz]) => {
+        const hb = new THREE.Mesh(new THREE.BoxGeometry(30, 13, 24), new THREE.MeshLambertMaterial({ color: 0x64748b }));
+        hb.position.set(hx, 6.5, hz);
+        hb.castShadow = true;
+        airportGroup.add(hb);
+        const roof = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 30, 14), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        roof.rotation.z = Math.PI / 2;
+        roof.position.set(hx, 13, hz);
+        roof.castShadow = true;
+        airportGroup.add(roof);
+      });
+
       const atcBase = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 36, 12), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
-      atcBase.position.set(310, 18, -360);
+      atcBase.position.set(240, 18, -200);
       atcBase.castShadow = true;
       airportGroup.add(atcBase);
 
       const atcPod = new THREE.Mesh(new THREE.CylinderGeometry(9, 6, 7, 12), new THREE.MeshLambertMaterial({ color: 0x0284c7 }));
-      atcPod.position.set(310, 38, -360);
+      atcPod.position.set(240, 38, -200);
       airportGroup.add(atcPod);
+
+      // Fuel tanks + windsock
+      [[250, -520], [268, -520]].forEach(([fx, fz]) => {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 9, 12), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
+        tank.position.set(fx, 4.5, fz);
+        tank.castShadow = true;
+        airportGroup.add(tank);
+      });
+      const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 9, 6), new THREE.MeshLambertMaterial({ color: 0xcbd5e1 }));
+      sockPole.position.set(480, 4.5, -180);
+      airportGroup.add(sockPole);
+      const sock = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.5, 8), new THREE.MeshLambertMaterial({ color: 0xf97316 }));
+      sock.rotation.z = Math.PI / 2;
+      sock.position.set(482.4, 8.6, -180);
+      airportGroup.add(sock);
 
       worldGroup.add(airportGroup);
     }
     buildAirport();
+
+    // =========================================================================
+    // LANDMARK BUILDERS (research center, desert, beach, port, villages)
+    // =========================================================================
+    function addBox(parent, w, h, d, x, y, z, color, ry = 0) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+      m.position.set(x, y, z);
+      m.rotation.y = ry;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+    function addCyl(parent, rt, rb, h, x, y, z, color, seg = 10) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), new THREE.MeshLambertMaterial({ color }));
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      parent.add(m);
+      return m;
+    }
+    function addPalm(parent, x, z, s = 1) {
+      addCyl(parent, 0.35 * s, 0.55 * s, 6.5 * s, x, 3.2 * s, z, 0x8a6238, 7);
+      for (let f = 0; f < 6; f++) {
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(1.1 * s, 4.5 * s, 5), new THREE.MeshLambertMaterial({ color: 0x2f9e44 }));
+        const a = (f / 6) * Math.PI * 2;
+        frond.position.set(x + Math.sin(a) * 2.1 * s, 6.9 * s, z + Math.cos(a) * 2.1 * s);
+        frond.rotation.set(Math.cos(a) * 1.25, 0, -Math.sin(a) * 1.25);
+        frond.castShadow = true;
+        parent.add(frond);
+      }
+    }
+    function addCactus(parent, x, z, s = 1) {
+      addCyl(parent, 0.7 * s, 0.8 * s, 5 * s, x, 2.5 * s, z, 0x3d8a3d, 8);
+      addCyl(parent, 0.45 * s, 0.45 * s, 2.2 * s, x + 1.2 * s, 3.4 * s, z, 0x3d8a3d, 6).rotation.z = Math.PI / 2;
+      addCyl(parent, 0.45 * s, 0.45 * s, 1.8 * s, x + 1.9 * s, 4.3 * s, z, 0x3d8a3d, 6);
+    }
+
+    function buildLandmarks() {
+      const L = new THREE.Group();
+
+      // --- HELIOS RESEARCH CENTER (250, 900) ---
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(26, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0xdbeafe, transparent: true, opacity: 0.85 }));
+      dome.position.set(250, 0, 880);
+      dome.castShadow = true;
+      L.add(dome);
+      addBox(L, 62, 18, 30, 170, 9, 940, 0xf1f5f9);              // main lab
+      addBox(L, 62, 3, 1, 170, 9, 925, 0x38bdf8);                // glass strip
+      addBox(L, 34, 12, 22, 150, 6, 830, 0xe2e8f0);              // annex
+      [[320, 820, 34], [345, 860, 28], [310, 795, 40]].forEach(([ax, az, ah]) => {
+        addCyl(L, 0.6, 1.2, ah, ax, ah / 2, az, 0xcbd5e1, 6);    // antenna towers
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.9, 6, 5), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+        tip.position.set(ax, ah + 0.8, az);
+        L.add(tip);
+      });
+      const dish = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.2, 16), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide }));
+      dish.position.set(320, 15, 950);
+      dish.rotation.x = -Math.PI / 4;
+      L.add(dish);
+      addCyl(L, 1.4, 2, 14, 320, 7, 950, 0x94a3b8, 8);           // dish pedestal
+      for (let p = 0; p < 8; p++) {                              // solar panel rows
+        const panel = addBox(L, 12, 0.4, 4.5, 130 + (p % 4) * 17, 2.6, 795 + Math.floor(p / 4) * 9, 0x1e3a8a);
+        panel.rotation.z = -0.42;
+      }
+      const helipad = new THREE.Mesh(new THREE.CircleGeometry(9, 20), new THREE.MeshLambertMaterial({ color: 0x334155 }));
+      helipad.rotation.x = -Math.PI / 2;
+      helipad.position.set(205, 0.08, 985);
+      L.add(helipad);
+      [[250, 990], [350, 990]].forEach(([fx, fz]) => addCyl(L, 6, 6, 10, fx, 5, fz, 0xf1f5f9, 12)); // fuel tanks
+
+      // --- SUNSET DUNES DESERT QUARTER (NE main island) ---
+      [[300, 190, 42, 9], [225, 270, 30, 7], [490, 300, 36, 12], [360, 520, 28, 6]].forEach(([mx, mz, mr, mh]) => {
+        addCyl(L, mr * 0.8, mr, mh, mx, mh / 2, mz, 0xb0835a, 12); // mesas
+        addCyl(L, mr * 0.62, mr * 0.78, 1.6, mx, mh + 0.6, mz, 0xc49a6c, 12);
+      });
+      const pyramid = new THREE.Mesh(new THREE.ConeGeometry(38, 34, 4), new THREE.MeshLambertMaterial({ color: 0xcda86a }));
+      pyramid.position.set(460, 17, 460);
+      pyramid.rotation.y = Math.PI / 4;
+      pyramid.castShadow = true;
+      L.add(pyramid);
+      const oasis = new THREE.Mesh(new THREE.CircleGeometry(16, 18), new THREE.MeshLambertMaterial({ color: 0x0ea5e9 }));
+      oasis.rotation.x = -Math.PI / 2;
+      oasis.position.set(230, 0.09, 480);
+      L.add(oasis);
+      [[215, 470], [246, 468], [228, 497]].forEach(([px, pz]) => addPalm(L, px, pz, 0.9));
+      [[260, 210], [420, 250], [330, 330], [500, 420], [270, 420], [460, 200], [380, 470], [220, 340]].forEach(([cx2, cz2]) => addCactus(L, cx2, cz2, 0.9 + Math.random() * 0.5));
+      addBox(L, 14, 6, 10, 545, 3, 350, 0xa16207);               // gas stop
+      [[-7, -5], [7, -5], [-7, 5], [7, 5]].forEach(([ox, oz]) => addCyl(L, 0.4, 0.4, 7.6, 545 + ox, 3.8, 350 + oz, 0x94a3b8, 6));
+      addBox(L, 18, 0.6, 14, 545, 7.6, 350, 0xf59e0b);           // canopy (on poles)
+
+      // --- PALM BAY BEACH (south coast) ---
+      [[-260, 490], [-180, 540], [-90, 500], [40, 535], [230, 495], [310, 540], [-330, 530]].forEach(([px, pz], i) => addPalm(L, px, pz, 0.85 + (i % 3) * 0.22));
+      [[-220, 515, 0xf43f5e], [0, 520, 0x38bdf8], [120, 510, 0xfacc15], [270, 525, 0x34d399]].forEach(([ux, uz, uc]) => {
+        addCyl(L, 0.14, 0.14, 4, ux, 2, uz, 0xcbd5e1, 5);        // umbrella poles
+        const um = new THREE.Mesh(new THREE.ConeGeometry(2.6, 1.4, 10), new THREE.MeshLambertMaterial({ color: uc }));
+        um.position.set(ux, 4.4, uz);
+        um.castShadow = true;
+        L.add(um);
+      });
+      [[-150, 535, 0x0ea5e9], [80, 528, 0xf97316], [200, 518, 0xa78bfa]].forEach(([hx, hz, hc]) => { // beach huts
+        addBox(L, 10, 5, 8, hx, 2.5, hz, 0xf3e7d3);
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(8, 3.2, 4), new THREE.MeshLambertMaterial({ color: hc }));
+        roof.position.set(hx, 6.6, hz);
+        roof.rotation.y = Math.PI / 4;
+        roof.castShadow = true;
+        L.add(roof);
+      });
+
+      // --- APEX HARBOR PORT (west coast) ---
+      const portApron = new THREE.Mesh(new THREE.BoxGeometry(135, 0.16, 360), new THREE.MeshLambertMaterial({ color: 0x3f4550 }));
+      portApron.position.set(-500, 0.06, 0);
+      portApron.receiveShadow = true;
+      L.add(portApron);
+      [[-540, -90], [-540, 60]].forEach(([kx, kz]) => {         // gantry cranes
+        addBox(L, 3, 24, 3, kx - 9, 12, kz, 0xf59e0b);
+        addBox(L, 3, 24, 3, kx + 9, 12, kz, 0xf59e0b);
+        addBox(L, 4, 4, 34, kx, 25, kz, 0xf59e0b);
+        addBox(L, 2.5, 8, 2.5, kx, 20, kz + 12, 0x94a3b8);      // trolley
+        addCyl(L, 0.3, 0.3, 9, kx, 14, kz + 12, 0x64748b, 5);   // cable
+      });
+      const contColors = [0xef4444, 0x38bdf8, 0xf59e0b, 0x34d399, 0xa78bfa, 0xf1f5f9];
+      for (let c = 0; c < 26; c++) {
+        const cx3 = -552 + (c % 3) * 8;
+        const cz3 = -160 + Math.floor(c / 3) * 14 + (c % 2) * 3;
+        addBox(L, 6.5, 2.6, 3, cx3, 1.3 + Math.floor((c % 7) / 3) * 2.7, cz3, contColors[c % contColors.length], Math.PI / 2);
+      }
+      [[-455, -140], [-455, 150]].forEach(([wx, wz]) => {        // warehouses
+        addBox(L, 40, 12, 60, wx, 6, wz, 0x64748b);
+        const wr = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 40, 12), new THREE.MeshLambertMaterial({ color: 0x475569 }));
+        wr.rotation.z = Math.PI / 2;
+        wr.position.set(wx, 10, wz);
+        L.add(wr);
+      });
+      // Cargo ship (static, moored at wharf)
+      const ship = new THREE.Group();
+      const hull = addBox(ship, 28, 7, 92, 0, 0, 0, 0x0f172a);
+      hull.position.y = 0.5;
+      addBox(ship, 24, 2, 80, 0, 4.4, 0, 0x64748b);              // deck
+      addBox(ship, 12, 10, 14, 0, 10, -32, 0xf1f5f9);            // bridge tower
+      addBox(ship, 14, 2, 16, 0, 16, -32, 0x0ea5e9);             // bridge glass
+      addCyl(ship, 1.6, 2, 8, 0, 14, -22, 0xfacc15, 6);          // funnel
+      for (let sc = 0; sc < 12; sc++) {
+        addBox(ship, 20, 2.6, 5, 0, 6.2 + Math.floor(sc / 4) * 2.7, 14 + (sc % 4) * 6, contColors[(sc + 2) % contColors.length]);
+      }
+      ship.position.set(-625, -1.6, -10);
+      L.add(ship);
+
+      // --- PELICAN POINT FISHING VILLAGE (-900, 100) ---
+      [[-950, 40], [-920, 80], [-960, 130], [-880, 30, ], [-845, 170]].forEach(([hx2, hz2], i) => {
+        addBox(L, 12, 6, 10, hx2, 3, hz2, [0xf3e7d3, 0xd9c9a8, 0xe7d8c0][i % 3]);
+        const hr = new THREE.Mesh(new THREE.ConeGeometry(9, 4, 4), new THREE.MeshLambertMaterial({ color: 0x9a5b3c }));
+        hr.position.set(hx2, 8, hz2);
+        hr.rotation.y = Math.PI / 4;
+        L.add(hr);
+      });
+      [[-940, 195], [-900, 200], [-860, 198]].forEach(([bx2, bz2], i) => { // boats
+        addBox(L, 4, 2, 12, bx2, -0.6, bz2, [0x0ea5e9, 0xf59e0b, 0xf8fafc][i]);
+        addBox(L, 3, 1.4, 3, bx2, 0.8, bz2 + 3, 0x334155);
+      });
+      addBox(L, 3, 3, 3, -930, 1.5, 60, 0xa16207);               // crates
+      addBox(L, 3, 3, 3, -930, 4.5, 60, 0x94a3b8);
+
+      // --- NORTH PINES (-450, -850) ---
+      [[-540, -900], [-500, -940], [-420, -920], [-380, -870], [-350, -790], [-520, -790], [-400, -770], [-470, -880], [-545, -850], [-365, -915]].forEach(([px2, pz2]) => {
+        addCyl(L, 0.5, 0.7, 5, px2, 2.5, pz2, 0x5c3a21, 6);
+        const pine = new THREE.Mesh(new THREE.ConeGeometry(3.4, 11, 7), new THREE.MeshLambertMaterial({ color: 0x14532d }));
+        pine.position.set(px2, 10, pz2);
+        pine.castShadow = true;
+        L.add(pine);
+      });
+      addBox(L, 16, 7, 12, -450, 3.5, -845, 0x7c5c3e);           // log cabin
+      const cabinRoof = new THREE.Mesh(new THREE.ConeGeometry(12, 5, 4), new THREE.MeshLambertMaterial({ color: 0x3f2e1e }));
+      cabinRoof.position.set(-450, 9.5, -845);
+      cabinRoof.rotation.y = Math.PI / 4;
+      L.add(cabinRoof);
+      const lake = new THREE.Mesh(new THREE.CircleGeometry(34, 20), new THREE.MeshLambertMaterial({ color: 0x0e7490 }));
+      lake.rotation.x = -Math.PI / 2;
+      lake.position.set(-382, 0.08, -795);
+      L.add(lake);
+
+      // --- CORAL CAY (-450, 850) ---
+      [[-510, 820], [-400, 880], [-470, 905], [-420, 815]].forEach(([px3, pz3]) => addPalm(L, px3, pz3, 1));
+      [[-455, 860, 0], [-435, 845, Math.PI / 2]].forEach(([tx, tz, tr]) => { // tents
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 5.5, 3), new THREE.MeshLambertMaterial({ color: 0xf59e0b }));
+        tent.position.set(tx, 2.75, tz);
+        tent.rotation.y = tr;
+        tent.castShadow = true;
+        L.add(tent);
+      });
+      addCyl(L, 1.2, 1.4, 1, -448, 0.5, 870, 0xf97316, 6);       // campfire
+
+      // --- DUNE POINT ISLE (830, 420) ---
+      [[790, 380, 20, 9], [880, 470, 16, 7]].forEach(([mx2, mz2, mr2, mh2]) => addCyl(L, mr2 * 0.8, mr2, mh2, mx2, mh2 / 2, mz2, 0xb0835a, 10));
+      [[770, 460], [820, 360], [880, 390], [850, 500]].forEach(([cx4, cz4]) => addCactus(L, cx4, cz4, 0.8));
+      addBox(L, 10, 5, 9, 810, 2.5, 440, 0x9a8478);              // shack
+      const wreck = addBox(L, 8, 3.5, 22, 860, 0.4, 545, 0x5c6b73, 0.5); // shipwreck hull
+      wreck.rotation.z = 0.28;
+
+      // --- TINY ISLES dressing ---
+      addPalm(L, -500, -800, 0.9);
+      addCyl(L, 2.5, 3.5, 3, -1150, 1.5, -650, 0x64748b, 7);     // rocks
+      addCyl(L, 1.6, 2.4, 12, 700, 6, -300, 0xf8fafc, 8);        // beacon tower
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: 0xfbbf24 }));
+      beacon.position.set(700, 12.6, -300);
+      L.add(beacon);
+      addPalm(L, 1150, 400, 0.8);
+      addCyl(L, 2, 3, 2.5, -1000, 1.2, -950, 0x64748b, 7);
+
+      worldGroup.add(L);
+    }
+    buildLandmarks();
 
     const volcanoCone = new THREE.Mesh(new THREE.ConeGeometry(130, 85, 18, 1, true), new THREE.MeshLambertMaterial({ color: 0x3f2e3e, side: THREE.DoubleSide }));
     volcanoCone.position.set(-860, 42, -760);
@@ -923,7 +1303,9 @@
       [0, -60], [160, -160], [440, -340], [280, 160],
       [-160, 160], [-400, -160], [680, 40], [980, 40],
       [980, -80], [-640, -520], [-860, -620], [0, 690],
-      [0, 980], [-280, 400], [400, 400], [-400, 0]
+      [0, 980], [-280, 400], [400, 400], [-400, 0],
+      [250, 700], [250, 900], [830, 420], [-450, 850],
+      [-900, 100], [-450, -850], [150, 500], [430, 430]
     ];
     cpCoords.forEach(([cx, cz]) => addCheckpointRing(cx, cz));
 
@@ -938,22 +1320,42 @@
       for (let i = 0; i < ramps.length; i++) {
         const r = ramps[i];
         const dx = x - r.x, dz = z - r.z;
-        const cos = Math.cos(-r.rotY), sin = Math.sin(-r.rotY);
+        // Rotate world offset INTO ramp local space (matches mesh rotation)
+        const cos = Math.cos(r.rotY), sin = Math.sin(r.rotY);
         const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
         if (Math.abs(lx) <= r.w * 0.52 && Math.abs(lz) <= r.len * 0.5) {
           const t = (lz + r.len * 0.5) / r.len;
           return Math.max(0, t * r.h);
         }
       }
-      if (x >= 540 && x <= 820 && Math.abs(z - 40) <= 12) return 1.1;
-      if (Math.abs(x) <= 11 && z >= 540 && z <= 840) return 1.1;
-      if (x <= -540 && x >= -720 && z <= -390 && z >= -620) return 1.1;
-      const onMain = Math.abs(x) <= 570 && Math.abs(z) <= 570;
-      const onParadise = Math.hypot(x - 980, z - 40) <= 215;
-      const onVolcano = Math.hypot(x + 860, z + 760) <= 230;
-      const onAlcatraz = Math.hypot(x, z - 980) <= 190;
-      if (onMain || onParadise || onVolcano || onAlcatraz) return 0;
+      for (let i = 0; i < BRIDGES.length; i++) {
+        const b = BRIDGES[i];
+        const dx = b.x2 - b.x1, dz = b.z2 - b.z1;
+        const t = Math.max(0, Math.min(1, ((x - b.x1) * dx + (z - b.z1) * dz) / (b.len * b.len)));
+        const px = b.x1 + dx * t, pz = b.z1 + dz * t;
+        if (Math.hypot(x - px, z - pz) <= b.width / 2 + 0.5) {
+          const edge = Math.min(t, 1 - t) / Math.max(b.rampFrac, 0.0001);
+          return b.deckY * Math.min(1, edge);
+        }
+      }
+      for (let i = 0; i < LANDMASSES.length; i++) {
+        const l = LANDMASSES[i];
+        if (Math.abs(x - l.x) <= l.w / 2 + 2 && Math.abs(z - l.z) <= l.d / 2 + 2) return 0;
+      }
       return -2.2;
+    }
+
+    function buildingAt(x, z, pad = 2.4) {
+      for (let i = 0; i < placedBuildings.length; i++) {
+        const b = placedBuildings[i];
+        if (Math.abs(x - b.x) < b.hw + pad && Math.abs(z - b.z) < b.hd + pad) return true;
+      }
+      return false;
+    }
+
+    function pathClearAt(x, z, ang, dist = 14) {
+      const px = x + Math.sin(ang) * dist, pz = z + Math.cos(ang) * dist;
+      return getGroundHeight(px, pz) > -0.5 && !buildingAt(px, pz);
     }
 
     // =========================================================================
@@ -971,15 +1373,36 @@
         { wall: 0x475569, trim: 0xf43f5e, roof: 0x1e293b }
       ];
       const pal = palettes[variantIdx % palettes.length];
-      const bodyGeo = new THREE.BoxGeometry(1, 1, 1);
-      bodyGeo.translate(0, 0.5, 0);
       const bodyMat = new THREE.MeshLambertMaterial({ color: pal.wall, map: createBuildingTex(variantIdx) });
-      const crownGeo = new THREE.BoxGeometry(0.92, 0.08, 0.92);
-      crownGeo.translate(0, 1.02, 0);
-      const crownMat = new THREE.MeshLambertMaterial({ color: pal.roof });
+      const trimMat = new THREE.MeshLambertMaterial({ color: pal.trim });
+      const roofMat = new THREE.MeshLambertMaterial({ color: pal.roof });
+
+      // Tiered setback tower: main shaft, upper tier, trim belt, roof appliances
+      const bodyGeo = new THREE.BoxGeometry(1, 0.74, 1);
+      bodyGeo.translate(0, 0.37, 0);
+
+      const tierGeo = new THREE.BoxGeometry(0.72, 0.30, 0.72);
+      tierGeo.translate(0, 0.89, 0);
+
+      const beltGeo = new THREE.BoxGeometry(1.04, 0.035, 1.04);
+      beltGeo.translate(0, 0.755, 0);
+
+      // Roof slab + AC unit + antenna merged into one appliance part
+      const slabGeo = new THREE.BoxGeometry(0.78, 0.05, 0.78);
+      slabGeo.translate(0, 1.055, 0);
+      const acGeo = new THREE.BoxGeometry(0.16, 0.09, 0.16);
+      acGeo.translate(0.18, 1.12, 0.16);
+      const antGeo = new THREE.BoxGeometry(0.035, 0.26, 0.035);
+      antGeo.translate(-0.16, 1.21, -0.14);
+      const beaconGeo = new THREE.BoxGeometry(0.07, 0.05, 0.07);
+      beaconGeo.translate(-0.16, 1.36, -0.14);
+      const applianceGeo = THREE.BufferGeometryUtils.mergeBufferGeometries([slabGeo, acGeo, antGeo, beaconGeo]);
+
       return [
         { geometry: bodyGeo, material: bodyMat, relMatrix: new THREE.Matrix4() },
-        { geometry: crownGeo, material: crownMat, relMatrix: new THREE.Matrix4() }
+        { geometry: tierGeo, material: bodyMat, relMatrix: new THREE.Matrix4() },
+        { geometry: beltGeo, material: trimMat, relMatrix: new THREE.Matrix4() },
+        { geometry: applianceGeo, material: roofMat, relMatrix: new THREE.Matrix4() }
       ];
     }
 
@@ -989,8 +1412,8 @@
       scene.add(archGroup);
       placedBuildings.length = 0;
 
-      // 4 building variants × 2 merged parts each (body, crown) = 8 buckets
-      const buildingGeos = [[], [], [], [], [], [], [], []];
+      // 4 building variants × 4 merged parts each (body, tier, belt, roof appliances) = 16 buckets
+      const buildingGeos = Array.from({ length: 16 }, () => []);
       const treeGeos = [];
 
       const dummy = new THREE.Object3D();
@@ -1007,6 +1430,7 @@
 
           if (rand() < 0.55) continue;
           if (bx > 180 && bz < -120) continue;
+          if (bx >= 280 && bz >= 160) continue; // Sunset Dunes desert quarter
           if (Math.abs(bx) < 95 && Math.abs(bz) < 95) continue;
 
           const offsets = [[-22, -22], [22, 22]];
@@ -1022,7 +1446,8 @@
 
             dummy.position.set(x, 0, z);
             dummy.rotation.set(0, rotY, 0);
-            dummy.scale.set(w / 18, h / 28, d / 18);
+            // Parts are modeled in unit space — scale directly to the full footprint
+            dummy.scale.set(w, h, d);
             dummy.updateMatrix();
 
             const parts = createProceduralBuildingParts(variant);
@@ -1030,10 +1455,12 @@
               const geoClone = part.geometry.clone();
               mat4.multiplyMatrices(dummy.matrix, part.relMatrix);
               geoClone.applyMatrix4(mat4);
-              buildingGeos[variant * 2 + idx].push(geoClone);
+              buildingGeos[variant * 4 + idx].push(geoClone);
             });
 
-            placedBuildings.push({ x, z, hw: w * 0.52, hd: d * 0.52, h });
+            const oddQuarter = ((Math.round(rotY / (Math.PI / 2)) % 2) + 2) % 2 === 1;
+            // Rotation-aware footprint: a quarter-turned box swaps its half-extents
+            placedBuildings.push({ x, z, hw: (oddQuarter ? d : w) * 0.52, hd: (oddQuarter ? w : d) * 0.52, h });
           }
         }
       }
@@ -1041,9 +1468,9 @@
       buildingGeos.forEach((geos, i) => {
         if (geos.length === 0) return;
         const mergedGeo = THREE.BufferGeometryUtils.mergeBufferGeometries(geos);
-        const variant = Math.floor(i / 2);
+        const variant = Math.floor(i / 4);
         const parts = createProceduralBuildingParts(variant);
-        const mesh = new THREE.Mesh(mergedGeo, parts[i % 2].material);
+        const mesh = new THREE.Mesh(mergedGeo, parts[i % 4].material);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         archGroup.add(mesh);
@@ -1083,6 +1510,39 @@
       }
     }
     rebuildCityGeometry();
+
+    // --- World vehicles (spawned after terrain exists so ground heights resolve) ---
+    spawnVehicleEntity('car1', 40, -120, 0, 'traffic');
+    spawnVehicleEntity('car1', -160, 40, Math.PI / 2, 'traffic');
+    spawnVehicleEntity('army_truck', 160, 40, Math.PI / 2, 'traffic');
+    spawnVehicleEntity('car1', 280, -40, -Math.PI / 2, 'traffic');
+    spawnVehicleEntity('car1', 980, 110, Math.PI, 'parked');
+    spawnVehicleEntity('army_truck', 0, 860, 0, 'parked');
+
+    spawnVehicleEntity('police_car', 160, -160, 0, 'police');
+    spawnVehicleEntity('police_car', -280, 160, Math.PI / 2, 'police');
+    spawnVehicleEntity('police_car', 340, -240, Math.PI, 'police');
+    spawnVehicleEntity('police_car', -160, -280, -Math.PI / 2, 'police');
+
+    // --- New-world traffic & parked vehicles ---
+    spawnVehicleEntity('airplane1', 440, -240, 0, 'parked');            // APEX runway
+    spawnVehicleEntity('airplane1', 350, -300, Math.PI / 2, 'parked');  // APEX apron
+    spawnVehicleEntity('car2', -150, 515, 0.3, 'parked');               // Palm Bay Beach
+    spawnVehicleEntity('car2', 240, 930, -Math.PI / 3, 'parked');       // Helios Research
+    spawnVehicleEntity('car2', 980, 120, Math.PI, 'parked');            // Paradise Resort
+    spawnVehicleEntity('car2', 60, -60, 0, 'traffic');                  // Downtown
+    spawnVehicleEntity('car1', 830, 420, 0, 'traffic');                 // Dune Point
+    spawnVehicleEntity('car1', -860, 100, Math.PI / 2, 'traffic');      // Pelican Point
+    spawnVehicleEntity('car1', 900, 40, Math.PI / 2, 'traffic');        // Paradise
+    spawnVehicleEntity('car1', -860, -700, 0, 'traffic');               // Volcano Isle
+    spawnVehicleEntity('car1', 0, 940, 0, 'traffic');                   // Alcatraz
+    spawnVehicleEntity('car2', 250, 780, 0, 'traffic');                 // Research causeway
+    spawnVehicleEntity('car2', -520, 100, Math.PI, 'traffic');          // Port approach
+    spawnVehicleEntity('car1', 0, 520, Math.PI / 2, 'traffic');         // Beach boulevard
+    spawnVehicleEntity('army_truck', -480, 40, Math.PI / 2, 'parked');  // Harbor Port
+    spawnVehicleEntity('army_truck', 410, -220, 0, 'parked');           // Airport cargo
+    spawnVehicleEntity('police_car', 200, 960, Math.PI / 2, 'parked');  // Research security
+    spawnVehicleEntity('police_car', -455, 40, 0, 'parked');            // Harbor patrol
 
     // =========================================================================
     // 7. MP3 AUDIO ENGINE
@@ -1262,6 +1722,7 @@
     let wantedLevel = 0;
     let wantedTimer = 0;
     let bustedCooldown = 0;
+    let drownTimer = 0;
     let nitroAmount = 100;
     let cameraMode = 0;
     let radarWorldZoom = false;
@@ -1300,7 +1761,9 @@
       const spawnChoice = document.getElementById('menu-spawn-select').value;
       const spawns = {
         downtown: [0, 0, 0], airport: [440, -210, 0], paradise: [980, 110, Math.PI],
-        volcano: [-860, -610, 0], alcatraz: [0, 860, 0]
+        volcano: [-860, -610, 0], alcatraz: [0, 860, 0],
+        research: [250, 930, Math.PI], desert: [340, 340, 0], beach: [-60, 520, 0],
+        port: [-470, 40, Math.PI / 2], dune: [830, 420, 0]
       };
       if (gameMode === 'menu' && spawns[spawnChoice]) {
         const [sx, sz, srot] = spawns[spawnChoice];
@@ -1702,6 +2165,8 @@
         if (code === 'Digit1') switchPlayerModel('car1');
         else if (code === 'Digit2') switchPlayerModel('army_truck');
         else if (code === 'Digit3') switchPlayerModel('police_car');
+        else if (code === 'Digit4') switchPlayerModel('car2');
+        else if (code === 'Digit5') switchPlayerModel('airplane1');
         else if (code === 'KeyF') hijackNearestVehicle();
         else if (code === 'KeyH') toggleSiren();
         else if (code === 'KeyC') cameraMode = (cameraMode + 1) % 3;
@@ -1811,10 +2276,17 @@
       }
 
       if (playerVehicle.y < -1.8) {
-        showToast('Rescued from Ocean!');
-        playerVehicle.x = 0; playerVehicle.z = 0; playerVehicle.y = 0.5;
-        playerVehicle.vx = playerVehicle.vz = playerVehicle.vy = playerVehicle.speed = 0;
-      }
+        // Sinking in open water: heavy drag, then marine-unit recovery
+        playerVehicle.speed *= Math.pow(0.05, dt);
+        drownTimer += dt;
+        if (playerVehicle.y > -2.2) playerVehicle.vy = Math.min(playerVehicle.vy, -3);
+        if (drownTimer > 1.6) {
+          drownTimer = 0;
+          showToast('VEHICLE DROWNED // RECOVERED BY MARINE UNIT');
+          playerVehicle.x = 0; playerVehicle.z = 0; playerVehicle.y = 0.5;
+          playerVehicle.vx = playerVehicle.vz = playerVehicle.vy = playerVehicle.speed = 0;
+        }
+      } else drownTimer = 0;
 
       // Apply position
       playerVehicle.mesh.position.set(playerVehicle.x, playerVehicle.y, playerVehicle.z);
@@ -1840,6 +2312,7 @@
       }
     }
 
+    let policeSpawnTimer = 5;
     function stepTrafficAndPolice(dt, elapsed) {
       syncGameAudio(dt);
 
@@ -1852,41 +2325,100 @@
         }
       }
 
+      // Dynamic reinforcements: LSPD dispatches backup at heat 2+
+      if (wantedLevel >= 2 && policeUnits.length < 6 && gameMode === 'play') {
+        policeSpawnTimer -= dt;
+        if (policeSpawnTimer <= 0) {
+          policeSpawnTimer = 7;
+          const ang = Math.random() * Math.PI * 2;
+          const sx = playerVehicle.x + Math.cos(ang) * 150;
+          const sz = playerVehicle.z + Math.sin(ang) * 150;
+          if (getGroundHeight(sx, sz) > -0.5 && !buildingAt(sx, sz, 4)) {
+            const unit = spawnVehicleEntity('police_car', sx, sz, ang + Math.PI, 'police');
+            unit.cruise = 17;
+            showToast('LSPD BACKUP DISPATCHED');
+          }
+        }
+      }
+
+      // Stand down: quietly remove far backups when heat ends
+      if (wantedLevel === 0 && policeUnits.length > 4) {
+        for (let i = policeUnits.length - 1; i >= 4; i--) {
+          const u = policeUnits[i];
+          if (Math.hypot(u.x - playerVehicle.x, u.z - playerVehicle.z) > 260) {
+            scene.remove(u.mesh);
+            const idx = allVehicles.indexOf(u);
+            if (idx >= 0) allVehicles.splice(idx, 1);
+            policeUnits.splice(i, 1);
+          }
+        }
+      }
+
       for (let i = 0; i < allVehicles.length; i++) {
         const v = allVehicles[i];
         if (v === playerVehicle || v.aiMode === 'parked') continue;
 
         if (v.aiMode === 'traffic') {
+          if (v.cruise === undefined) v.cruise = 13 + Math.random() * 9;
           v.aiTimer -= dt;
           if (v.aiTimer <= 0) {
             v.aiTimer = 3 + Math.random() * 4;
-            if (Math.random() < 0.35) v.rotY += (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
+            if (Math.random() < 0.4) v.rotY += (Math.random() < 0.5 ? 1 : -1) * (Math.PI / 2);
           }
-          const spd = 16;
-          v.x += Math.sin(v.rotY) * spd * dt;
-          v.z += Math.cos(v.rotY) * spd * dt;
-          if (Math.abs(v.x) > 510 || Math.abs(v.z) > 510) v.rotY += Math.PI;
-          v.y = getGroundHeight(v.x, v.z);
-          v.mesh.position.set(v.x, v.y, v.z);
-          v.mesh.rotation.y = v.rotY;
+          // Look ahead: steer clear of water, buildings and the map rim
+          if (!pathClearAt(v.x, v.z, v.rotY, 13 + v.cruise * 0.25)) {
+            const opts = [v.rotY + Math.PI / 2, v.rotY - Math.PI / 2, v.rotY + Math.PI];
+            for (const o of opts) {
+              if (pathClearAt(v.x, v.z, o, 14)) { v.rotY = o; break; }
+            }
+            v.aiTimer = 2.5 + Math.random() * 2;
+          }
+          v.x += Math.sin(v.rotY) * v.cruise * dt;
+          v.z += Math.cos(v.rotY) * v.cruise * dt;
         } else if (v.aiMode === 'police') {
           const dx = playerVehicle.x - v.x, dz = playerVehicle.z - v.z;
           const dist = Math.hypot(dx, dz);
 
           if (wantedLevel > 0 && gameMode === 'play') {
-            const targetAngle = Math.atan2(dx, dz);
+            // Intercept: aim ahead of the player's momentum
+            const tx = playerVehicle.x + Math.sin(playerVehicle.rotY) * playerVehicle.speed * 0.55;
+            const tz = playerVehicle.z + Math.cos(playerVehicle.rotY) * playerVehicle.speed * 0.55;
+            const targetAngle = Math.atan2(tx - v.x, tz - v.z);
             let diff = targetAngle - v.rotY;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
             v.rotY += Math.max(-2.6 * dt, Math.min(2.6 * dt, diff));
             const chaseSpd = Math.min(68, 34 + wantedLevel * 6.5);
-            v.x += Math.sin(v.rotY) * chaseSpd * dt;
-            v.z += Math.cos(v.rotY) * chaseSpd * dt;
+
+            // Unstick: wedged on a building/coastline -> reverse out
+            const moved = Math.hypot(v.x - (v.lastX ?? v.x), v.z - (v.lastZ ?? v.z));
+            v.lastX = v.x; v.lastZ = v.z;
+            if (moved < chaseSpd * dt * 0.3) v.stuckTime = (v.stuckTime || 0) + dt;
+            else v.stuckTime = 0;
+            if (v.stuckTime > 1.1 && !(v.revTime > 0)) { v.revTime = 1.2; v.stuckTime = 0; v.revTurn = (Math.random() < 0.5 ? 1 : -1); }
+
+            if (v.revTime > 0) {
+              v.revTime -= dt;
+              v.rotY += v.revTurn * 1.6 * dt;
+              v.x -= Math.sin(v.rotY) * 20 * dt;
+              v.z -= Math.cos(v.rotY) * 20 * dt;
+            } else {
+              if (!pathClearAt(v.x, v.z, v.rotY, 16)) {
+                const lClear = pathClearAt(v.x, v.z, v.rotY + Math.PI / 2, 12);
+                const rClear = pathClearAt(v.x, v.z, v.rotY - Math.PI / 2, 12);
+                if (lClear && !rClear) v.rotY += 2.4 * dt;
+                else if (rClear && !lClear) v.rotY -= 2.4 * dt;
+                else if (!lClear && !rClear) { v.revTime = 1; v.revTurn = 1; }
+              }
+              v.x += Math.sin(v.rotY) * chaseSpd * dt;
+              v.z += Math.cos(v.rotY) * chaseSpd * dt;
+            }
 
             if (dist > 340) {
               const ang = Math.random() * Math.PI * 2;
               v.x = playerVehicle.x + Math.cos(ang) * 160;
               v.z = playerVehicle.z + Math.sin(ang) * 160;
+              v.lastX = v.x; v.lastZ = v.z;
             }
 
             if (dist < 6.2 && Math.abs(playerVehicle.speed) < 5 && bustedCooldown <= 0) {
@@ -1898,14 +2430,21 @@
               showToast('BUSTED BY LSPD! -$350 Bail Fine');
             }
           } else {
-            v.x += Math.sin(v.rotY) * 15 * dt;
-            v.z += Math.cos(v.rotY) * 15 * dt;
-            if (Math.abs(v.x) > 490 || Math.abs(v.z) > 490) v.rotY += Math.PI;
+            // Patrol: roam the whole world, steer around water & buildings
+            if (v.cruise === undefined) v.cruise = 15;
+            if (!pathClearAt(v.x, v.z, v.rotY, 14)) {
+              const opts = [v.rotY + Math.PI / 2, v.rotY - Math.PI / 2, v.rotY + Math.PI];
+              for (const o of opts) {
+                if (pathClearAt(v.x, v.z, o, 14)) { v.rotY = o; break; }
+              }
+            }
+            v.x += Math.sin(v.rotY) * v.cruise * dt;
+            v.z += Math.cos(v.rotY) * v.cruise * dt;
           }
-          v.y = getGroundHeight(v.x, v.z);
-          v.mesh.position.set(v.x, v.y, v.z);
-          v.mesh.rotation.y = v.rotY;
         }
+        v.y = getGroundHeight(v.x, v.z);
+        v.mesh.position.set(v.x, v.y, v.z);
+        v.mesh.rotation.y = v.rotY;
       }
       if (bustedCooldown > 0) bustedCooldown -= dt;
     }
@@ -1917,12 +2456,23 @@
     const mctx = minimapCanvas.getContext('2d');
 
     function detectDistrict(x, z) {
-      if (Math.hypot(x - 980, z - 40) < 230) return 'PARADISE RESORT ISLAND';
-      if (Math.hypot(x + 860, z + 760) < 250) return 'VOLCANO OBSERVATORY';
+      if (x < -620 && z < -560) return 'VOLCANO OBSERVATORY';
       if (Math.hypot(x, z - 980) < 210) return 'ALCATRAZ FORTRESS ATOLL';
+      if (x > 30 && x < 470 && z > 730 && z < 1070) return 'HELIOS RESEARCH CENTER';
+      if (x > 690 && x < 970 && z > 300 && z < 540) return 'DUNE POINT ISLE';
+      if (x < -340 && x > -580 && z > 740 && z < 960) return 'CORAL CAY';
+      if (x < -760 && Math.abs(z - 100) < 130) return 'PELICAN POINT VILLAGE';
+      if (x < -620 && z < -700) return 'SUNSET ROCKS';
+      if (x < -300 && x > -600 && z < -720 && z > -990) return 'NORTH PINES';
+      if (x > 650 && z < -250 && z > -350) return 'EAST SHOALS';
+      if (Math.hypot(x - 980, z - 40) < 230) return 'PARADISE RESORT ISLAND';
       if (x > 210 && z < -170) return "APEX INT'L AIRPORT";
+      if (x >= 190 && x <= 590 && z >= 130 && z <= 590) return 'SUNSET DUNES DESERT';
+      if (z >= 460 && z <= 590 && Math.abs(x) < 360) return 'PALM BAY BEACH';
+      if (x <= -420 && x >= -590 && Math.abs(z) < 190) return 'APEX HARBOR PORT';
       if (Math.abs(x) < 220 && Math.abs(z) < 220) return 'DOWNTOWN CORE';
-      return 'METRO HIGHWAY GRID';
+      if (Math.abs(x) <= 590 && Math.abs(z) <= 590) return 'METRO HIGHWAY GRID';
+      return 'OPEN OCEAN';
     }
 
     function updateHUDAndRadar() {
@@ -1968,13 +2518,21 @@
       const toRZ = (wz) => (wz - playerVehicle.z) * scale;
 
       mctx.fillStyle = '#1e293b';
-      mctx.fillRect(toRX(-570), toRZ(-570), 1140 * scale, 1140 * scale);
-      mctx.fillRect(toRX(790), toRZ(-150), 380 * scale, 380 * scale);
-      mctx.fillRect(toRX(-1070), toRZ(-970), 420 * scale, 420 * scale);
-      mctx.fillRect(toRX(-170), toRZ(820), 340 * scale, 320 * scale);
+      LANDMASSES.forEach((l) => {
+        mctx.fillRect(toRX(l.x - l.w / 2), toRZ(l.z - l.d / 2), l.w * scale, l.d * scale);
+      });
+      mctx.strokeStyle = '#94a3b8';
+      mctx.lineWidth = Math.max(1.5, 5 * scale);
+      BRIDGES.forEach((b) => {
+        mctx.beginPath();
+        mctx.moveTo(toRX(b.x1), toRZ(b.z1));
+        mctx.lineTo(toRX(b.x2), toRZ(b.z2));
+        mctx.stroke();
+      });
 
       mctx.fillStyle = '#64748b';
       mctx.fillRect(toRX(422), toRZ(-490), 36 * scale, 300 * scale);
+      mctx.fillRect(toRX(295), toRZ(-490), 30 * scale, 300 * scale);
 
       mctx.fillStyle = '#10b981';
       garages.forEach((g) => { mctx.beginPath(); mctx.arc(toRX(g.x), toRZ(g.z), 3.5, 0, Math.PI * 2); mctx.fill(); });
@@ -2037,8 +2595,11 @@
       const heights = [5.0, 9.0, 2.0];
       const lookAhead = cameraMode === 2 ? 20 : 10; // Look further ahead
 
-      const camDist = dists[cameraMode];
-      const camHeight = heights[cameraMode];
+      // Pull the camera back for long vehicles (e.g. the airplane)
+      const vehSpec = VEHICLE_SPECS[playerVehicle.type] || VEHICLE_SPECS.car1;
+      const sizeScale = vehSpec.l > 10 ? 2.3 : 1;
+      const camDist = dists[cameraMode] * sizeScale;
+      const camHeight = heights[cameraMode] * sizeScale;
 
       // Calculate ideal target position
       const desiredX = playerVehicle.x - Math.sin(playerVehicle.rotY) * camDist;
