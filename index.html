@@ -2175,11 +2175,24 @@
           document.getElementById('radar-zoom-label').textContent = radarWorldZoom ? 'WORLD MAP' : 'CITY ZOOM';
         } else if (code === 'KeyO') triggerPayAndSpray(false);
         else if (code === 'KeyR') {
-          playerVehicle.y = getGroundHeight(playerVehicle.x, playerVehicle.z) + 1.5;
-          playerVehicle.vy = 0;
-          playerVehicle.speed = 0;
-          if (playerVehicle.y < -1) { playerVehicle.x = 0; playerVehicle.z = 0; playerVehicle.y = 0.5; }
-          showToast('Vehicle Reset');
+          if (playerVehicle.tipped) {
+            // Flip the wreck back onto its wheels
+            playerVehicle.tipped = false;
+            playerVehicle.roll = 0;
+            playerVehicle.rollVel = 0;
+            playerVehicle.pitch = 0;
+            playerVehicle.airborne = false;
+            playerVehicle.y = getGroundHeight(playerVehicle.x, playerVehicle.z) + 0.5;
+            playerVehicle.vy = 0;
+            playerVehicle.speed = 0;
+            showToast('VEHICLE RECOVERED');
+          } else {
+            playerVehicle.y = getGroundHeight(playerVehicle.x, playerVehicle.z) + 1.5;
+            playerVehicle.vy = 0;
+            playerVehicle.speed = 0;
+            if (playerVehicle.y < -1) { playerVehicle.x = 0; playerVehicle.z = 0; playerVehicle.y = 0.5; }
+            showToast('Vehicle Reset');
+          }
         }
       }
     });
@@ -2218,83 +2231,213 @@
         nitroAmount = Math.min(100, nitroAmount + 15 * dt);
       }
 
-      const maxSpd = spec.maxSpeed * (boosting ? 1.5 : 1.0);
-      
-      // Snappy acceleration and braking
-      if (throttle) {
-        playerVehicle.speed += spec.accel * dt;
-      } else if (reverse) {
-        playerVehicle.speed -= spec.accel * 1.5 * dt; // Hard brakes
-      } else {
-        playerVehicle.speed *= Math.pow(0.1, dt); // Stops instantly
+      if (playerVehicle.roll === undefined) {
+        playerVehicle.roll = 0; playerVehicle.rollVel = 0; playerVehicle.pitch = 0;
+        playerVehicle.tipped = false; playerVehicle.airborne = false;
       }
-
-      if (handbrake) playerVehicle.speed *= Math.pow(0.02, dt);
-      
-      // Clamp speed
-      playerVehicle.speed = Math.max(-maxSpd * 0.4, Math.min(maxSpd, playerVehicle.speed));
-
-      // Snappy Steering (Direct rotation)
+      const g = playerVehicle;
       const steerInput = steerLeft - steerRight;
-      if (Math.abs(playerVehicle.speed) > 0.5) {
-        // Steer speed increases with speed, up to 100% at 50% max speed
-        const speedFactor = Math.min(1.0, Math.abs(playerVehicle.speed) / (spec.maxSpeed * 0.5));
-        playerVehicle.rotY += steerInput * spec.turnRate * speedFactor * dt;
-      }
+      const maxSpd = spec.maxSpeed * (boosting ? 1.5 : 1.0);
 
-      // Direct movement application (No lateral drag, instant response)
-      playerVehicle.vx = Math.sin(playerVehicle.rotY) * playerVehicle.speed;
-      playerVehicle.vz = Math.cos(playerVehicle.rotY) * playerVehicle.speed;
+      if (g.type === 'airplane1') {
+        // ======================= FLIGHT MODEL =======================
+        const groundNow = getGroundHeight(g.x, g.z);
 
-      const nextX = playerVehicle.x + playerVehicle.vx * dt;
-      const nextZ = playerVehicle.z + playerVehicle.vz * dt;
+        if (g.tipped) {
+          // Wrecked: eased onto its wing, only [R] recovers
+          g.speed *= Math.pow(0.01, dt);
+          g.roll += (Math.sign(g.roll) * 1.45 - g.roll) * Math.min(1, 5 * dt);
+          g.y = groundNow;
+        } else if (!g.airborne) {
+          // --- Taxi & takeoff roll ---
+          if (throttle) g.speed += spec.accel * dt;
+          else if (reverse) g.speed -= spec.accel * 1.2 * dt;
+          else g.speed *= Math.pow(0.3, dt);
+          if (handbrake) g.speed *= Math.pow(0.02, dt);
+          g.speed = Math.max(-12, Math.min(maxSpd, g.speed));
+          if (Math.abs(g.speed) > 0.5) {
+            const sf = Math.min(1, Math.abs(g.speed) / 30);
+            g.rotY += steerInput * spec.turnRate * sf * dt;
+          }
+          g.pitch *= Math.pow(0.05, dt);
+          g.roll *= Math.pow(0.05, dt);
+          // Pull back ([S]) above rotation speed to lift off
+          if (g.speed > 46 && reverse) {
+            g.airborne = true;
+            g.vy = 7;
+            showToast('WHEELS UP // [S] CLIMB • [W] DIVE • [A/D] BANK • [SHIFT] BOOST');
+          }
+          g.y = groundNow;
+          g.vy = 0;
+        } else {
+          // --- Airborne ---
+          const targetPitch = reverse ? 0.5 : (throttle ? -0.45 : 0);   // S climbs, W dives
+          g.pitch += (targetPitch - g.pitch) * Math.min(1, 1.5 * dt);
+          const targetBank = steerInput * 0.85;
+          g.roll += (targetBank - g.roll) * Math.min(1, 2 * dt);
+          g.rotY += Math.sin(g.roll) * 1.3 * dt * Math.min(2, g.speed / 55 + 0.4);
 
-      // Collision handling
-      let blockedX = false, blockedZ = false;
-      for (let i = 0; i < placedBuildings.length; i++) {
-        const b = placedBuildings[i];
-        if (Math.abs(nextX - b.x) < b.hw + 1.5 && Math.abs(playerVehicle.z - b.z) < b.hd + 1.5) blockedX = true;
-        if (Math.abs(playerVehicle.x - b.x) < b.hw + 1.5 && Math.abs(nextZ - b.z) < b.hd + 1.5) blockedZ = true;
-      }
+          // Energy management: dive to gain speed, climb to bleed it
+          const cruise = maxSpd * 0.62;
+          g.speed += (cruise - g.speed) * Math.min(1, 0.5 * dt);
+          g.speed += -Math.sin(g.pitch) * 62 * dt;
+          if (handbrake) g.speed *= Math.pow(0.3, dt);
+          g.speed = Math.max(14, Math.min(maxSpd * 1.1, g.speed));
 
-      if (!blockedX) playerVehicle.x = nextX;
-      else { playerVehicle.vx = 0; playerVehicle.speed *= -0.2; } // Bounce off slightly
-      
-      if (!blockedZ) playerVehicle.z = nextZ;
-      else { playerVehicle.vz = 0; playerVehicle.speed *= -0.2; }
+          // Lift vs gravity: below stall speed the aircraft sinks hard
+          const lift = Math.min(1, g.speed / 42);
+          g.vy = Math.sin(g.pitch) * g.speed * 0.85 + (lift - 1) * 38;
+          g.y += g.vy * dt;
 
-      // Ground & Jump Logic
-      const groundY = getGroundHeight(playerVehicle.x, playerVehicle.z);
-      if (playerVehicle.y <= groundY + 0.15 && playerVehicle.vy <= 0) {
-        const slopeBoost = (groundY - playerVehicle.y) / Math.max(dt, 0.008);
-        playerVehicle.y = groundY;
-        playerVehicle.vy = slopeBoost > 4 ? Math.min(20, slopeBoost * 1.2) : 0;
+          // Mid-air collision: anything from tower blocks down to rooftops
+          const nx = g.x + Math.sin(g.rotY) * g.speed * dt;
+          const nz = g.z + Math.cos(g.rotY) * g.speed * dt;
+          let crash = false;
+          for (let i = 0; i < placedBuildings.length; i++) {
+            const b = placedBuildings[i];
+            if (Math.abs(nx - b.x) < b.hw + 2.5 && Math.abs(nz - b.z) < b.hd + 2.5 && g.y < b.h + 2) { crash = true; break; }
+          }
+          g.x = nx; g.z = nz;
+
+          if (crash) {
+            showToast('AIRCRASH! // PRESS [R] TO RECOVER');
+            g.airborne = false; g.tipped = true;
+            g.y = getGroundHeight(g.x, g.z);
+            g.speed = 0; g.vy = 0; g.pitch = 0;
+            g.roll = Math.random() < 0.5 ? 1.35 : -1.35;
+          } else if (g.y <= getGroundHeight(g.x, g.z)) {
+            // Touchdown: judge the impact
+            const impact = -g.vy;
+            g.y = getGroundHeight(g.x, g.z);
+            g.airborne = false;
+            if (impact > 19 || Math.abs(g.roll) > 0.55 || g.pitch < -0.35) {
+              showToast('CRASH LANDING! // PRESS [R] TO RECOVER');
+              g.tipped = true; g.speed = 0;
+              g.roll = Math.random() < 0.5 ? 1.35 : -1.35;
+            } else if (impact > 8) {
+              showToast('HARD LANDING!');
+              g.vy = impact * 0.25;
+            } else {
+              showToast('TOUCHDOWN.');
+              g.vy = 0;
+            }
+            g.pitch = 0;
+            if (!g.tipped) g.roll = 0;
+          }
+        }
+        g.vx = Math.sin(g.rotY) * g.speed;
+        g.vz = Math.cos(g.rotY) * g.speed;
       } else {
-        playerVehicle.vy -= 35 * dt;
-        playerVehicle.y += playerVehicle.vy * dt;
-        if (playerVehicle.y < groundY) { playerVehicle.y = groundY; playerVehicle.vy = 0; }
+        // ===================== GROUND VEHICLES =====================
+        if (throttle) {
+          g.speed += spec.accel * dt;
+        } else if (reverse) {
+          g.speed -= spec.accel * 1.5 * dt;
+        } else {
+          g.speed *= Math.pow(0.1, dt);
+        }
+        if (handbrake) g.speed *= Math.pow(0.02, dt);
+        g.speed = Math.max(-maxSpd * 0.4, Math.min(maxSpd, g.speed));
+
+        if (g.tipped) {
+          // Rolled over: coast to a stop, [R] flips you back
+          g.speed *= Math.pow(0.01, dt);
+          g.roll += (Math.sign(g.roll) * 1.45 - g.roll) * Math.min(1, 5 * dt);
+        } else {
+          // Steering with speed-sensitive authority
+          if (Math.abs(g.speed) > 0.5) {
+            const speedFactor = Math.min(1.0, Math.abs(g.speed) / (spec.maxSpeed * 0.5));
+            g.rotY += steerInput * spec.turnRate * speedFactor * dt;
+          }
+          const groundNow = getGroundHeight(g.x, g.z);
+          if (g.y <= groundNow + 0.25) g.roll *= Math.pow(0.02, dt);      // tyres self-level
+          else g.roll += steerInput * 1.9 * dt;                            // mid-air roll control
+          g.roll += g.rollVel;
+          g.rollVel *= Math.pow(0.1, dt);
+          if (Math.abs(g.roll) > 0.92) {
+            g.tipped = true;
+            g.roll = Math.sign(g.roll) * 1.35;
+            g.speed = 0;
+            showToast('VEHICLE TIPPED! // PRESS [R] TO RECOVER');
+          }
+        }
+
+        g.vx = Math.sin(g.rotY) * g.speed;
+        g.vz = Math.cos(g.rotY) * g.speed;
+        const nextX = g.x + g.vx * dt;
+        const nextZ = g.z + g.vz * dt;
+
+        if (!g.tipped) {
+          // --- Advanced collision: front-corner probes ---
+          const fx = Math.sin(g.rotY), fz = Math.cos(g.rotY);
+          const rx = Math.cos(g.rotY), rz = -Math.sin(g.rotY);
+          const front = spec.l * 0.45, side = spec.w * 0.42;
+          const hitL = buildingAt(nextX + fx * front - rx * side, nextZ + fz * front - rz * side, 0.7);
+          const hitR = buildingAt(nextX + fx * front + rx * side, nextZ + fz * front + rz * side, 0.7);
+
+          if (hitL && hitR) {
+            g.speed *= -0.2; // head-on: bounce straight back
+          } else if (hitL || hitR) {
+            // Glancing hit: torque the nose away + roll kick (can tip you)
+            const kick = Math.min(2.2, Math.abs(g.speed) / 22);
+            g.rotY += (hitL ? 1 : -1) * kick * dt * 26;
+            g.speed *= Math.pow(0.35, dt);
+            g.rollVel += (hitL ? -1 : 1) * Math.min(1, Math.abs(g.speed) / 60) * 3.5 * dt;
+            if (!buildingAt(nextX, g.z, 1.2)) g.x = nextX;   // slide along the wall
+            if (!buildingAt(g.x, nextZ, 1.2)) g.z = nextZ;
+          } else {
+            let blockedX = false, blockedZ = false;
+            for (let i = 0; i < placedBuildings.length; i++) {
+              const b = placedBuildings[i];
+              if (Math.abs(nextX - b.x) < b.hw + 1.2 && Math.abs(g.z - b.z) < b.hd + 1.2) blockedX = true;
+              if (Math.abs(g.x - b.x) < b.hw + 1.2 && Math.abs(nextZ - b.z) < b.hd + 1.2) blockedZ = true;
+            }
+            if (!blockedX) g.x = nextX; else g.speed *= -0.2;
+            if (!blockedZ) g.z = nextZ; else g.speed *= -0.2;
+          }
+        }
+
+        // Ground & Jump Logic (hard flat landings can kick the roll)
+        const groundY = getGroundHeight(g.x, g.z);
+        if (g.y <= groundY + 0.15 && g.vy <= 0) {
+          const slopeBoost = (groundY - g.y) / Math.max(dt, 0.008);
+          const drop = -g.vy;
+          if (g.y < groundY - 0.5 || drop > 12) {
+            g.rollVel += (Math.random() < 0.5 ? -1 : 1) * Math.min(0.16, drop * 0.007);
+          }
+          g.y = groundY;
+          g.vy = slopeBoost > 4 ? Math.min(20, slopeBoost * 1.2) : 0;
+        } else {
+          g.vy -= 35 * dt;
+          g.y += g.vy * dt;
+          if (g.y < groundY) { g.y = groundY; g.vy = 0; }
+        }
       }
 
-      if (playerVehicle.y < -1.8) {
-        // Sinking in open water: heavy drag, then marine-unit recovery
-        playerVehicle.speed *= Math.pow(0.05, dt);
+      // Water: heavy drag, then marine-unit recovery (flying aircraft stay dry)
+      if (g.y < -1.8) {
+        g.speed *= Math.pow(0.05, dt);
         drownTimer += dt;
-        if (playerVehicle.y > -2.2) playerVehicle.vy = Math.min(playerVehicle.vy, -3);
+        if (g.y > -2.2) g.vy = Math.min(g.vy, -3);
         if (drownTimer > 1.6) {
           drownTimer = 0;
           showToast('VEHICLE DROWNED // RECOVERED BY MARINE UNIT');
-          playerVehicle.x = 0; playerVehicle.z = 0; playerVehicle.y = 0.5;
-          playerVehicle.vx = playerVehicle.vz = playerVehicle.vy = playerVehicle.speed = 0;
+          g.x = 0; g.z = 0; g.y = 0.5;
+          g.vx = g.vz = g.vy = g.speed = 0;
+          g.airborne = false; g.pitch = 0; g.roll = 0; g.tipped = false;
         }
       } else drownTimer = 0;
 
-      // Apply position
-      playerVehicle.mesh.position.set(playerVehicle.x, playerVehicle.y, playerVehicle.z);
-      playerVehicle.mesh.rotation.y = playerVehicle.rotY;
+      // Apply transform: yaw + pitch + roll
+      g.mesh.rotation.order = 'YXZ';
+      g.mesh.position.set(g.x, g.y, g.z);
+      g.mesh.rotation.y = g.rotY;
+      g.mesh.rotation.x = -g.pitch;
+      g.mesh.rotation.z = g.roll;
 
       // Wanted / Checkpoint triggers
       const kmh = Math.abs(playerVehicle.speed) * 3.1;
-      if (kmh > 195 && wantedLevel === 0) addWantedHeat(1, 'RECKLESS SPEEDING!');
+      if (kmh > 195 && wantedLevel === 0 && playerVehicle.type !== 'airplane1') addWantedHeat(1, 'RECKLESS SPEEDING!');
 
       for (let i = 0; i < checkpoints.length; i++) {
         const cp = checkpoints[i];
